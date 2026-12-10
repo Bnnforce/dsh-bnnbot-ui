@@ -43,3 +43,12 @@ dsh plugin add file:/绝对路径/dsh-bnnbot-ui
 ```bash
 dsh plugin remove dsh-bnnbot-ui
 ```
+
+
+## 本地自检（开发者）
+
+```bash
+node scripts/dev-setup.mjs
+cd ~/.dsh/repos-dev/dsh-bnnbot-ui
+node scripts/check.mjs
+```
