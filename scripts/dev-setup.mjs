@@ -37,6 +37,7 @@ if (!dsh) {
   process.exit(1);
 }
 const target = process.argv[2] || join(homedir(), '.dsh', 'repos-dev', repoName);
+const sibling = join(dirname(target), 'dsh-bnnbot');
 rmSync(target, { recursive: true, force: true });
 cpSync(repoRoot, target, {
   recursive: true,
@@ -49,4 +50,10 @@ const nested = join(dsh, 'node_modules', '@deepseek-ai');
 if (existsSync(nested)) {
   for (const name of readdirSync(nested)) symlinkSync(join(nested, name), join(scope, name));
 }
+// 维护模块要能解析业务包（同级目录）→ 链接一份
+const bizSrc = process.env.DSH_BNNBOT_DIR
+  || join(homedir(), '.dsh', 'plugins', 'dsh-bnnbot');
+try {
+  if (!existsSync(sibling) && existsSync(bizSrc)) symlinkSync(bizSrc, sibling);
+} catch { /* 链接失败不阻塞 */ }
 console.log('依赖已链接：cd ' + target + ' && node scripts/check.mjs');
