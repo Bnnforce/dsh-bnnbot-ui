@@ -1,0 +1,8 @@
+# dsh-bnnbot-ui 的 bundle patch
+#
+# 用户数据面板。独立插件，只读 —— 看路径、看数据、看一致性。
+# 不依赖业务包运行（只读快照 + 文件）。
+- insert:
+    - id: bnnbot-ui
+      name: 'dsh-bnnbot-ui'
+      config: {}

@@ -1,0 +1,167 @@
+# CHANGELOG
+
+## 0.5.0 — 2026-12-10
+
+### 管理台全面化（主人要求「能管的都要能管」）
+
+| 区域 | 能做什么 |
+|---|---|
+| 任务中心 | 调度器**总启停**、单任务启停、改周期、立即执行、**运行历史**、刷新 |
+| 路径管理 | 快照路径表 + **注册表路径可编辑**（保存即生效，写前自动备份到 archive/bak/registry/）+ 路径体检 |
+| 概览 | 数据统计 + **体检**（8 项：注册表/路径/写权限/模型/事件桥/调度器/任务状态/日志）+ **最近管理操作** |
+| 插件 | 各插件启用状态（只读，来自 cordis.patch.yml） |
+| 维护 | 过期文件清理（可恢复） |
+
+### 新端点
+
+- `POST /bnnbot/tasks` 支持 start / stop / history
+- `GET/POST /bnnbot/paths/registry`（注册表路径读写）
+- `GET /bnnbot/paths/registry/check`（路径体检）
+- `GET /bnnbot/status` `/bnnbot/diagnose` `/bnnbot/audit`
+
+### 测试
+
+`verify-admin-api.mjs` 33 项、`verify-ui-routes.mjs` 17 项全通过；
+面板包用例 6 文件通过。
+
+## 0.4.0 — 2026-12-10
+
+### 改：面板信息架构（主人要求）
+
+设置主菜单项从「用户数据」改为 **「Bnn 机器人」**，进去是一级分区：
+
+| 分区 | 内容 |
+|---|---|
+| 概览 | 数据总量、分区统计、条目数 |
+| 任务中心 | 5 个任务的开关/周期/上次结果，可立即执行 |
+| 用户数据 | 各数据类型与文件清单 |
+| 路径管理 | 路径表 + 一致性检查 + 数据根/读偏好 |
+| 插件 | 各插件启用状态（只读，来自 cordis.patch.yml） |
+| 维护 | 过期文件清理（移到归档，可恢复） |
+
+### 修：任务页报 `Cannot read properties of undefined (reading 'tasks')`
+
+前端 `api()` 只返回响应里的 `data` 字段，而 `/bnnbot/tasks` 之前直接返回 `{ok,tasks}`。
+已统一为 `{ok, data:{tasks}}`（POST 也一样），与 data/paths 端点风格一致。
+
+### 新增：`GET /bnnbot/plugins`
+
+读 profile 的 `package.json` + `cordis.patch.yml`，列出各插件与启用状态。
+**只读**：不写 patch，避免面板误点把机器人停掉。
+
+### 测试
+
+新增 `plugins-route.test.mjs`（5 条）：包名→id 规则、patch 三种状态、缺 profile 报错、端点返回。
+用例 5 → 6 文件。
+
+## 0.3.1 — 2026-12-10
+
+### 修：面板「用户数据」等页面全部 404
+
+根因：`lib/index.js` 注册路由时写了 `tasksRoutes({ guarded, readJsonBody, sendJson, logger })`，
+但 `guarded` / `readJsonBody` **在该作用域里不存在** ⇒ effect 抛 ReferenceError
+⇒ 除 `/bnnbot/handshake` 外的所有端点都没挂上 ⇒ 面板请求全部 404。
+
+修法：
+- `auth.js` 增加 `readJsonBody`（唯一实现，4KB 上限）
+- `tasksRoutes` 自己从 auth 导入 `guarded/sendJson/readJsonBody`，参数注入仅供测试
+- `maintenance.js` 删掉本地 `readBody`，改用 auth 的
+- `index.js` 改为 `tasksRoutes({ logger })`
+
+新增 `verify-ui-routes.mjs`：模拟 apply，断言 8 个端点都注册且非 404。
+
+## 0.3.0 — 2026-12-10
+
+### 新增：任务中心面板
+
+- 新端点 `GET/POST /bnnbot/tasks`（读业务插件的管理桥；桥不在返回 503，不静默成功）
+- 新端点 `GET /bnnbot/paths/info`（真实数据根 + readPrefer；桥不在时明确标注）
+- 新 tab「任务」：任务列表（周期/上次结果/开关）、立即执行、启用停用
+
+### 测试
+
+新增 `tasks-route.test.mjs`（6 条）：无桥 503、GET 列表、run/configure 透传、参数校验、桥完整性。
+用例 4 → 5 文件。
+
+## 0.2.4 — 2026-12-10
+
+### 上架元数据
+
+补 `repository` / `homepage` / `bugs`（原缺，npm 与 GitHub 上架需要）。
+
+## 0.2.3 — 2026-12-10
+
+### 去重
+
+`fakeRes` 在三个测试文件各有一份，提到 `test/helpers.mjs` 共用（包内重复检查 0 错误）。
+
+## 0.2.2 — 2026-12-10
+
+### 文档
+
+README 补「卸载」章节（原缺，开源清单第 9 项要求安装/使用/卸载/已知限制齐全）。
+明确本包不落盘业务数据、卸载不删数据。
+
+## 0.2.1 — 2026-12-10
+
+### 开源合规
+
+补 `THIRD-PARTY.md`（原先缺，开源清单第 1 项就不达标）。
+列明宿主提供的 peer 依赖与「可选依赖 dsh-bnnbot」的分工。
+
+
+## 0.2.0 — 2026-12-10
+
+### 新增：维护页（面板管得起数据了）
+
+- 端点 `GET /bnnbot/data/maintenance`（扫）与 `POST`（`{"apply":true}` 执行）
+- 面板新增第四页「维护」：扫描结果 + 两次确认后才清理
+- **面板不实现清理逻辑**：动态载入业务包的 `data/maintenance.js`，避免两份实现漂移
+  - 三条候选路径：包名解析 → 同级目录（`~/.dsh/plugins/dsh-bnnbot`）→ `~/.dsh/plugins` 绝对路径
+  - 业务包没装时明确报「未安装」，不假装成功
+
+### 测试
+
+新增 `maintenance-route.test.mjs`（5 条）：载入业务包、GET 不动、
+POST 缺 apply 拒绝、POST 带 apply 真移动、无注册表明确报错。用例 4 文件 35 条断言。
+
+
+## 0.1.1 — 2026-12-10
+
+### 修复：深色主题下面板文字看不见
+
+第一次上线实测：卡片是白底、文字沿用主题的浅色 ⇒ **白底浅字，整页像空的**；
+「内容」「路径」两个标签页渲染成空按钮，用户以为没做。
+
+根因：样式里写死了浅色主题的颜色（`background:'#fff'` / `'#fafafa'` / `'#f7f7f7'`），
+而 DSH 是深色主题、文字颜色继承自主题。
+
+改法：**不写死背景**，全部 `background: 'transparent'` + `color: 'inherit'`，
+边框用半透明灰 `rgba(127,127,127,.32)`，代码块用 `rgba(127,127,127,.12)`。
+语义色（对/错）保留，改用两种主题都能看清的绿 `#1f9d55` / 红 `#d9463f`，底色用 14% 透明。
+
+这样浅色、深色两套主题都不会再翻车。
+
+
+## 0.1.0 — 2026-12-10
+
+首个版本。从零新建，按 DSH 官方插件规范（name/inject/apply + 独立 client 模块）。
+
+### 新增
+
+- 宿主端点 5 个：handshake / data/list / data/read / paths/list / paths/check
+- 三道鉴权：loopback → 同源 → 令牌（令牌存 ~/.dsh/data/dsh-bnnbot-ui/state/token.txt，0600）
+- 客户端面板：概览 / 内容 / 路径 三页
+- 路径快照读取 + 兜底推导（业务包没装也能用）
+- 测试 3 个文件 30 条断言
+
+### 修复
+
+- **isSameOriginPage 漏判**：浏览器标了 sec-fetch-site: cross-site 且没有 referer 时，
+  旧写法（从 dsh-bnnstatus-ui 抄来的）会放行。现在只要标了不是 same-origin/none 就拒。
+  该问题在原插件里同样存在，建议一并修。
+
+### 已知限制
+
+- 无写端点（有意为之）。
+- 面板检查不替代发布门禁。
