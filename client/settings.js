@@ -41,18 +41,35 @@ window.__ModuleLoader__.load({
       return handshaken;
     }
 
+    const INFLIGHT = new Map();
+    const TIMEOUT_MS = 15000;
+
+    /** 统一 GET：15 秒超时 + 同一 URL 的并发请求合并。 */
     async function api(path, params) {
       const qs = params ? '?' + new URLSearchParams(params).toString() : '';
-      let t = await ensureToken(false);
-      let r = await fetch(BASE + path + qs, { headers: { 'x-bnnbot-token': t } });
-      if (r.status === 403) {
-        t = await ensureToken(true);
-        r = await fetch(BASE + path + qs, { headers: { 'x-bnnbot-token': t } });
+      const key = path + qs;
+      if (INFLIGHT.has(key)) return INFLIGHT.get(key);
+      const p = (async function () {
+        let t = await ensureToken(false);
+        let r = await fetch(BASE + path + qs, { headers: { 'x-bnnbot-token': t }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+        if (r.status === 403) {
+          t = await ensureToken(true);
+          r = await fetch(BASE + path + qs, { headers: { 'x-bnnbot-token': t }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+        }
+        const j = await r.json().catch(function () { return {}; });
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        if (j && j.ok === false) throw new Error(j.error || '接口返回失败');
+        return j.data;
+      })();
+      INFLIGHT.set(key, p);
+      try {
+        return await p;
+      } catch (e) {
+        const msg = e && e.name === 'TimeoutError' ? '请求超时（15 秒）' : (e && e.name === 'TypeError' ? '连不上面板服务' : String(e && e.message ? e.message : e));
+        throw new Error(msg);
+      } finally {
+        INFLIGHT.delete(key);
       }
-      const j = await r.json().catch(function () { return {}; });
-      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-      if (j && j.ok === false) throw new Error(j.error || '接口返回失败');
-      return j.data;
     }
 
     async function apiPost(path, body) {
@@ -61,6 +78,7 @@ window.__ModuleLoader__.load({
         method: 'POST',
         headers: { 'x-bnnbot-token': t, 'content-type': 'application/json' },
         body: JSON.stringify(body || {}),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (r.status === 403) {
         t = await ensureToken(true);
@@ -68,6 +86,7 @@ window.__ModuleLoader__.load({
           method: 'POST',
           headers: { 'x-bnnbot-token': t, 'content-type': 'application/json' },
           body: JSON.stringify(body || {}),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
         });
       }
       const j = await r.json().catch(function () { return {}; });
@@ -194,7 +213,7 @@ window.__ModuleLoader__.load({
 
     function Overview(props) {
       const d = props.data;
-      if (!d) return h('div', { style: S.hint }, '加载中…');
+      if (!d) return h(Loading, null);
       return h('div', null,
         h('div', { style: Object.assign({}, S.card, { marginBottom: 12 }) },
           h('div', { style: S.listTitle }, '数据根'),
@@ -279,7 +298,7 @@ window.__ModuleLoader__.load({
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); });
       }, []);
 
-      if (!d) return h('div', { style: S.hint }, '加载中…');
+      if (!d) return h(Loading, null);
 
       return h('div', null,
         h('div', { style: S.card },
@@ -412,6 +431,7 @@ window.__ModuleLoader__.load({
       const [hist, setHist] = useState({});
       const [every, setEvery] = useState({});
       const [openGroups, setOpenGroups] = useState({ '生成类': true, '维护类': true, '其他': true, '扩展包任务': true });
+      const [kw, setKw] = useState('');
 
       const load = useCallback(function () {
         setErr('');
@@ -443,8 +463,13 @@ window.__ModuleLoader__.load({
 
       useEffect(function () { load(); }, [load]);
 
-      const tasks = state.tasks || [];
-      const external = state.external || [];
+      const allTasks = state.tasks || [];
+      const allExternal = state.external || [];
+      const kwLower = String(kw || '').trim().toLowerCase();
+      const matchTask = function (t) { return !kwLower || (String(t.label || '') + ' ' + String(t.id || '')).toLowerCase().indexOf(kwLower) >= 0; };
+      const matchExt = function (x) { return !kwLower || (String(x.run || '') + ' ' + String(x.id || '')).toLowerCase().indexOf(kwLower) >= 0; };
+      const tasks = kwLower ? allTasks.filter(matchTask) : allTasks;
+      const external = kwLower ? allExternal.filter(matchExt) : allExternal;
       const started = state.started;
       const mOf = function (ms) { return Math.round(Number(ms) / 60000); };
 
@@ -460,6 +485,12 @@ window.__ModuleLoader__.load({
             h('button', { style: S.btn, onClick: load }, '刷新'),
           ),
           h('div', { style: S.listSub }, '插件任务 ' + tasks.length + ' 个' + (external.length ? ' · 扩展包任务 ' + external.length + ' 个（只读）' : '')),
+          h('input', {
+            style: Object.assign({}, S.input, { marginTop: 10 }),
+            placeholder: '搜索任务…',
+            value: kw,
+            onChange: function (e) { setKw(e.target.value); },
+          }),
           h('div', { style: S.hint }, '插件内部调度，不依赖 qqbot。停止只影响定时执行，不影响手动「立即执行」。'),
           err ? h('div', { style: S.err }, err) : null,
           note.id === '' && note.text ? h('div', { style: S.ok }, note.text) : null,
@@ -563,7 +594,7 @@ window.__ModuleLoader__.load({
             );
           }));
         })(),
-        tasks.length === 0 ? h('div', { style: S.hint }, '没有任务（业务插件未启用？）') : null,
+        tasks.length === 0 ? h(EmptyState, { text: '没有任务（业务插件未启用？）' }) : null,
       );
     }
 
@@ -676,6 +707,28 @@ window.__ModuleLoader__.load({
     };
     const CAT_ICON = { memory: '🧠', story: '📜', people: '👥', play: '🎮', system: '⚙️' };
 
+    /** 统一的三种状态：加载中 / 空 / 错误（可重试）。 */
+    function Loading(props) {
+      return h('div', { style: Object.assign({}, S.hint, { padding: '20px 4px', textAlign: 'center' }) }, props && props.text ? props.text : '加载中…');
+    }
+
+    function EmptyState(props) {
+      return h('div', { style: S.card }, h('div', { style: Object.assign({}, S.hint, { padding: '16px 4px', textAlign: 'center' }) }, props && props.text ? props.text : '这里是空的'));
+    }
+
+    function ErrorBox(props) {
+      return h('div', { style: S.card },
+        h('div', { style: S.err }, '出错了：' + (props && props.error ? props.error : '未知错误')),
+        props && props.onRetry ? h('button', { style: Object.assign({}, S.btn, { marginTop: 10 }), onClick: props.onRetry }, '重试') : null,
+      );
+    }
+
+    function Notice(props) {
+      if (!props || !props.text) return null;
+      const st = props.kind === 'error' ? S.err : (props.kind === 'warn' ? S.warn : S.ok);
+      return h('div', { style: Object.assign({}, st, { marginTop: 10 }) }, props.text);
+    }
+
     /** 启用状态徽章（绿=已启用，灰=已停用）。 */
     function StatusBadge(props) {
       const on = props.on === true;
@@ -774,7 +827,7 @@ window.__ModuleLoader__.load({
 
     function DataSetList(props) {
       const cat = props.cat;
-      if (!cat || !cat.sets.length) return h('div', { style: S.hint }, '这个分类没有子项');
+      if (!cat || !cat.sets.length) return h(EmptyState, { text: '这个分类没有子项' });
       return h('div', null,
         h('div', { style: S.card },
           h('b', null, cat.label),
@@ -889,9 +942,9 @@ window.__ModuleLoader__.load({
           err ? h('div', { style: Object.assign({}, S.err, { marginTop: 8 }) }, err) : null,
           note ? h('div', { style: Object.assign({}, S.ok, { marginTop: 8 }) }, note) : null,
         ),
-        !list && !busy ? h('div', { style: S.hint }, '加载中…') : null,
-        list && entries.length === 0 ? h('div', { style: S.hint }, '这个数据集还是空的') : null,
-        list && entries.length > 0 && filtered.length === 0 ? h('div', { style: S.hint }, '没有匹配「' + searchText + '」的条目') : null,
+        !list && !busy ? h(Loading, null) : null,
+        list && entries.length === 0 ? h(EmptyState, { text: '这个数据集还是空的' }) : null,
+        list && entries.length > 0 && filtered.length === 0 ? h(EmptyState, { text: '没有匹配「' + searchText + '」的条目' }) : null,
         shownList.map(function (e) {
           return h('div', { key: e.key, style: S.listRow, onClick: function () { open(e.key); } },
             h('div', { style: { flex: 1, minWidth: 0 } },
@@ -945,7 +998,7 @@ window.__ModuleLoader__.load({
           h('div', { style: S.hint }, '尾部最多 200 行；只读。'),
           err ? h('div', { style: S.err }, err) : null,
         ),
-        !list ? h('div', { style: S.hint }, '加载中…') : null,
+        !list ? h(Loading, null) : null,
         list && (list.items || []).length === 0 ? h('div', { style: S.card }, h('div', { style: S.hint }, '还没有日志文件')) : null,
         (list ? list.items : []).map(function (x) {
           return h('div', { key: x.name, style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { open(x.name); } },
@@ -1057,6 +1110,10 @@ window.__ModuleLoader__.load({
 
       const items = (data && data.items) || [];
       const missing = items.filter(function (x) { return !x.exists; });
+      const [openSec, setOpenSec] = useState({ kinds: true });
+      const secGroups = ['kinds', 'configs', 'states', 'logs', 'caches'].map(function (sec) {
+        return { sec: sec, items: items.filter(function (x) { return x.section === sec; }) };
+      }).filter(function (g) { return g.items.length > 0; });
       return h('div', null,
         h('div', { style: S.card },
           h('div', { style: S.row },
@@ -1077,7 +1134,20 @@ window.__ModuleLoader__.load({
           }),
         ) : null,
         !items.length ? h('div', { style: S.card }, h('div', { style: S.hint }, '没有可调路径（业务插件未启用？）')) : null,
-        items.map(function (item) {
+        secGroups.map(function (g) {
+          const open = openSec[g.sec] === true;
+          return h('div', { key: g.sec },
+            h('div', {
+              style: Object.assign({}, S.listRow, { paddingTop: 12 }),
+              onClick: function () { setOpenSec(function (p) { const n = Object.assign({}, p); n[g.sec] = !open; return n; }); },
+            },
+              h('div', { style: { flex: 1, minWidth: 0 } },
+                h('div', { style: S.listTitle }, SECTION_CN[g.sec] || g.sec),
+                h('div', { style: S.listSub }, g.items.length + ' 项'),
+              ),
+              h('span', { style: Object.assign({}, S.hint, { paddingRight: 4 }) }, open ? '收起' : '展开'),
+            ),
+            !open ? null : g.items.map(function (item) {
           const key = item.section + '.' + item.id;
           const val = editing[key] !== undefined ? editing[key] : item.path;
           return h('div', { key: key, style: S.card },
@@ -1095,6 +1165,8 @@ window.__ModuleLoader__.load({
               }),
               h('button', { style: S.btn, onClick: function () { save(item); } }, '保存'),
             ),
+          );
+            }),
           );
         }),
       );
@@ -1201,6 +1273,11 @@ window.__ModuleLoader__.load({
         if (cat) { setCat(null); return; }
       };
 
+      const jumpTo = function (i) {
+        if (i === 0) { setCat(null); setSys(null); setSetId(null); setSetLabel(''); return; }
+        if (cat === 'system') { if (i === 1) setSys(null); return; }
+        if (i === 1) { setSetId(null); setSetLabel(''); }
+      };
       const crumbs = ['Bnn 机器人'];
       if (catObj) crumbs.push(catObj.label);
       else if (cat === 'system') crumbs.push('系统');
@@ -1247,10 +1324,21 @@ window.__ModuleLoader__.load({
           h('button', { style: S.backBtn, onClick: cat ? back : load }, cat ? ICON_BACK : ICON_REFRESH),
           h('div', { style: S.headerMain },
             h('div', { style: S.headerTitle }, crumbs[crumbs.length - 1]),
-            h('div', { style: S.headerSub }, crumbs.join(' › ')),
+            h('div', { style: S.headerSub },
+              crumbs.map(function (c, i) {
+                const last = i === crumbs.length - 1;
+                return h('span', { key: i },
+                  h('span', {
+                    style: last ? null : { cursor: 'pointer', borderBottom: '1px dotted currentColor', opacity: 0.85 },
+                    onClick: last ? null : function () { jumpTo(i); },
+                  }, c),
+                  last ? null : h('span', { style: { opacity: 0.4 } }, ' › '),
+                );
+              }),
+            ),
           ),
         ),
-        loading && h('div', { style: S.hint }, '加载中…'),
+        loading && h(Loading, null),
         err && h('div', { style: S.err }, '加载失败：' + err),
         !loading && !err && h(Boundary, null, body),
       );
