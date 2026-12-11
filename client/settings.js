@@ -91,6 +91,18 @@ window.__ModuleLoader__.load({
     const GREEN = '#1f9d55';
     const RED = '#d9463f';
 
+    const SECTION_CN = { kinds: '内容', configs: '配置', states: '状态', logs: '日志', caches: '缓存' };
+    const FORMAT_CN = {
+      markdown: 'Markdown', 'md-per-group': '按群 Markdown', 'markdown-per-group': '按群 Markdown',
+      'markdown-per-user': '按人 Markdown', json: 'JSON', jsonl: 'JSON 行',
+      'json-per-group': '按群 JSON', 'json-per-user': '按人 JSON',
+    };
+    const SCOPE_CN = { global: '全局', group: '按群', user: '按人' };
+    const WRITER_CN = { extension: '扩展包', plugin: '插件', system: '系统', owner: '主人' };
+    const ICON_BACK = h('svg', { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M15 5l-7 7 7 7' }));
+    const ICON_REFRESH = h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M20 12a8 8 0 1 1-2.3-5.7' }), h('path', { d: 'M20 4v5h-5' }));
+    const ICON_RIGHT = h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M9 5l7 7-7 7' }));
+
     const S = {
       wrap: { padding: '8px 16px 32px', fontSize: 13, lineHeight: 1.6, color: 'inherit' },
 
@@ -184,19 +196,20 @@ window.__ModuleLoader__.load({
       const d = props.data;
       if (!d) return h('div', { style: S.hint }, '加载中…');
       return h('div', null,
-        h('div', { style: S.card },
-          h('div', { style: S.row }, h('b', null, '数据根'), h('span', { style: S.mono }, d.root)),
-          h('div', { style: S.row }, h('span', null, '登记条目'), h('span', null, String(d.totalEntries))),
+        h('div', { style: Object.assign({}, S.card, { marginBottom: 12 }) },
+          h('div', { style: S.listTitle }, '数据根'),
+          h('div', { style: Object.assign({}, S.mono, { marginTop: 6 }) }, d.root),
+          h('div', { style: Object.assign({}, S.hint, { marginTop: 8 }) }, '登记条目 ' + d.totalEntries + ' 条'),
         ),
-        d.sections.map(function (s) {
-          return h('div', { key: s.key, style: S.card },
-            h('div', { style: S.row },
-              h('b', null, s.label),
-              h('span', null, s.present + ' / ' + s.declared + ' 条 · ' + human(s.bytes)),
-            ),
-          );
-        }),
-        h('div', { style: S.hint }, '「内容」页可以逐条展开看。'),
+        h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 } },
+          (d.sections || []).map(function (sec) {
+            return h('div', { key: sec.key, style: S.card },
+              h('div', { style: S.listTitle }, sec.label),
+              h('div', { style: S.listSub }, sec.present + '/' + sec.declared + ' 条'),
+              h('div', { style: S.listSub }, human(sec.bytes)),
+            );
+          }),
+        ),
       );
     }
 
@@ -229,7 +242,7 @@ window.__ModuleLoader__.load({
               h('div', null,
                 h('b', null, k.label),
                 h(Badge, { good: k.present, text: k.present ? '有数据' : '空' }),
-                h('div', { style: S.mono }, k.id + ' · ' + k.format + ' · ' + k.scope + ' · 写者 ' + k.writer),
+                h('div', { style: S.listSub }, (FORMAT_CN[k.format] || k.format) + ' · ' + (SCOPE_CN[k.scope] || k.scope) + ' · 写入：' + (WRITER_CN[k.writer] || k.writer)),
               ),
               h('button', { style: S.btn, onClick: function () { doOpen(k.id); } }, open === k.id ? '收起' : '查看'),
             ),
@@ -365,6 +378,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [hist, setHist] = useState({});
       const [every, setEvery] = useState({});
+      const [openGroups, setOpenGroups] = useState({ '生成类': true });
 
       const load = useCallback(function () {
         setErr('');
@@ -415,43 +429,67 @@ window.__ModuleLoader__.load({
           note ? h('div', { style: S.ok }, note) : null,
           busy ? h('div', { style: S.hint }, '处理中…') : null,
         ),
-        tasks.map(function (t) {
-          const rows = hist[t.id] || [];
-          const val = every[t.id] !== undefined ? every[t.id] : String(mOf(t.everyMs));
-          return h('div', { key: t.id, style: S.card },
-            h('div', { style: S.row },
-              h('b', null, t.label),
-              h('span', { style: S.mono }, t.id),
-              h('span', { style: t.enabled ? S.ok : S.hint }, t.enabled ? '启用' : '停用'),
-              t.running ? h('span', { style: S.ok }, '正在跑') : null,
-            ),
-            h('div', { style: S.hint },
-              (t.lastRunAt ? '上次：' + new Date(t.lastRunAt).toLocaleString() + '（' + (t.lastResult || '-') + '）' : '还没跑过')
-              + (t.lastDetail ? ' · ' + t.lastDetail : '')),
-            h('div', { style: S.row },
-              h('span', { style: S.hint }, '周期（分钟）'),
-              h('input', {
-                style: S.input, value: val,
-                onChange: function (e) { const v = e.target.value; setEvery(function (p) { const n = Object.assign({}, p); n[t.id] = v; return n; }); },
-              }),
-              h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, every_ms: Math.round(Number(val) * 60000) }, '周期已更新'); } }, '保存周期'),
-            ),
-            h('div', { style: Object.assign({}, S.row, { marginTop: 6 }) },
-              h('button', { style: S.btn, onClick: function () { post({ action: 'run', id: t.id }, '已执行 ' + t.label); } }, '立即执行'),
-              h('button', { style: S.btn, onClick: function () { showHistory(t.id); } }, '历史'),
-              h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, enabled: !t.enabled }, t.enabled ? '已停用' : '已启用'); } }, t.enabled ? '停用' : '启用'),
-            ),
-            rows.length ? h('div', { style: S.card },
-              rows.map(function (x, i) {
-                return h('div', { key: i, style: S.row },
-                  h('span', { style: S.mono }, new Date(x.at).toLocaleString()),
-                  h('span', { style: x.ok ? S.ok : S.err }, x.ok ? 'ok' : 'fail'),
-                  h('span', { style: S.hint }, (x.detail || '') + (x.ms ? '（' + x.ms + 'ms）' : '')),
-                );
-              }),
-            ) : null,
-          );
-        }),
+        (function () {
+          const renderTask = function (t) {
+            const rows = hist[t.id] || [];
+            const val = every[t.id] !== undefined ? every[t.id] : String(mOf(t.everyMs));
+            return h('div', { key: t.id, style: S.card },
+              h('div', { style: S.row },
+                h('b', { style: { flex: 1, minWidth: 0 } }, t.label),
+                h('span', { style: t.enabled ? S.ok : S.hint }, t.enabled ? '启用' : '停用'),
+                t.running ? h('span', { style: S.ok }, '正在跑') : null,
+              ),
+              h('div', { style: S.listSub },
+                (t.lastRunAt ? '上次：' + new Date(t.lastRunAt).toLocaleString() + '（' + (t.lastResult || '-') + '）' : '还没跑过')
+                + (t.lastDetail ? ' · ' + t.lastDetail : '')),
+              h('div', { style: Object.assign({}, S.row, { marginTop: 8 }) },
+                h('span', { style: S.hint }, '周期（分钟）'),
+                h('input', {
+                  style: Object.assign({}, S.input, { flex: 1, width: 'auto' }), value: val,
+                  onChange: function (e) { const v = e.target.value; setEvery(function (p) { const n = Object.assign({}, p); n[t.id] = v; return n; }); },
+                }),
+                h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, every_ms: Math.round(Number(val) * 60000) }, '周期已更新'); } }, '保存'),
+              ),
+              h('div', { style: Object.assign({}, S.row, { marginTop: 8 }) },
+                h('button', { style: S.btn, onClick: function () { post({ action: 'run', id: t.id }, '已执行 ' + t.label); } }, '立即执行'),
+                h('button', { style: S.btn, onClick: function () { showHistory(t.id); } }, '历史'),
+                h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, enabled: !t.enabled }, t.enabled ? '已停用' : '已启用'); } }, t.enabled ? '停用' : '启用'),
+              ),
+              rows.length ? h('div', { style: Object.assign({}, S.card, { marginTop: 8 }) },
+                rows.map(function (x, i) {
+                  return h('div', { key: i, style: S.row },
+                    h('span', { style: S.mono }, new Date(x.at).toLocaleString()),
+                    h('span', { style: x.ok ? S.ok : S.err }, x.ok ? 'ok' : 'fail'),
+                    h('span', { style: S.hint }, (x.detail || '') + (x.ms ? '（' + x.ms + 'ms）' : '')),
+                  );
+                }),
+              ) : null,
+            );
+          };
+          const GEN = ['chronicle', 'diary', 'life'];
+          const MAINT = ['memory_gc', 'storage_scan'];
+          const groups = [
+            ['生成类', tasks.filter(function (t) { return GEN.indexOf(t.id) >= 0; })],
+            ['维护类', tasks.filter(function (t) { return MAINT.indexOf(t.id) >= 0; })],
+            ['其他', tasks.filter(function (t) { return GEN.indexOf(t.id) < 0 && MAINT.indexOf(t.id) < 0; })],
+          ].filter(function (g) { return g[1].length > 0; });
+          return groups.map(function (g) {
+            const open = openGroups[g[0]] === true;
+            return h('div', { key: g[0] },
+              h('div', {
+                style: Object.assign({}, S.listRow, { paddingTop: 12 }),
+                onClick: function () { setOpenGroups(function (p) { const n = Object.assign({}, p); n[g[0]] = !open; return n; }); },
+              },
+                h('div', { style: { flex: 1, minWidth: 0 } },
+                  h('div', { style: S.listTitle }, g[0]),
+                  h('div', { style: S.listSub }, g[1].length + ' 个任务'),
+                ),
+                h('span', { style: Object.assign({}, S.hint, { paddingRight: 4 }) }, open ? '收起' : '展开'),
+              ),
+              open ? g[1].map(renderTask) : null,
+            );
+          });
+        })(),
         tasks.length === 0 ? h('div', { style: S.hint }, '没有任务（业务插件未启用？）') : null,
       );
     }
@@ -502,7 +540,7 @@ window.__ModuleLoader__.load({
           ),
           (plan.items || []).map(function (x) {
             return h('div', { key: x.section + x.id, style: S.row },
-              h('span', { style: S.mono }, x.section + '.' + x.id + '（保留 ' + x.days + ' 天）'),
+              h('span', { style: S.listSub }, (SECTION_CN[x.section] || x.section) + ' · ' + x.id + '（保留 ' + x.days + ' 天）'),
               h('span', null, x.expired + ' / ' + x.files),
             );
           }),
@@ -585,7 +623,7 @@ window.__ModuleLoader__.load({
               h('div', { style: S.listTitle }, x[1]),
               h('div', { style: S.listSub }, x[0]),
             ),
-            h('div', { style: S.arrow }, '›'),
+            h('div', { style: S.arrow }, ICON_RIGHT),
           );
         }),
       );
@@ -599,6 +637,8 @@ window.__ModuleLoader__.load({
       const [note, setNote] = useState('');
       const [busy, setBusy] = useState(false);
       const [confirmDel, setConfirmDel] = useState(false);
+      const [searchText, setSearchText] = useState('');
+      const [showCount, setShowCount] = useState(30);
 
       const load = useCallback(function () {
         setErr('');
@@ -666,27 +706,42 @@ window.__ModuleLoader__.load({
       }
 
       const entries = (list && list.entries) || [];
+      const kw = String(searchText || '').trim().toLowerCase();
+      const filtered = kw ? entries.filter(function (e) { return String(e.key).toLowerCase().indexOf(kw) >= 0; }) : entries;
+      const shownList = filtered.slice(0, showCount);
       return h('div', null,
         h('div', { style: S.card },
           h('div', { style: S.row },
             h('b', { style: { flex: 1, minWidth: 0 } }, props.label),
             h('button', { style: S.btn, onClick: load }, '刷新'),
           ),
-          h('div', { style: S.hint }, '数据集 ' + props.kind + ' · ' + (list && list.writable ? '可编辑' : '只读') + ' · ' + entries.length + ' 条'),
-          err ? h('div', { style: S.err }, err) : null,
-          note ? h('div', { style: S.ok }, note) : null,
+          h('div', { style: S.listSub }, '数据集 ' + props.kind + ' · ' + (list && list.writable ? '可编辑' : '只读') + ' · ' + entries.length + ' 条'),
+          h('input', {
+            style: Object.assign({}, S.input, { marginTop: 10 }),
+            placeholder: '搜索条目…',
+            value: searchText,
+            onChange: function (e) { setSearchText(e.target.value); setShowCount(30); },
+          }),
+          err ? h('div', { style: Object.assign({}, S.err, { marginTop: 8 }) }, err) : null,
+          note ? h('div', { style: Object.assign({}, S.ok, { marginTop: 8 }) }, note) : null,
         ),
         !list && !busy ? h('div', { style: S.hint }, '加载中…') : null,
         list && entries.length === 0 ? h('div', { style: S.hint }, '这个数据集还是空的') : null,
-        entries.map(function (e) {
+        list && entries.length > 0 && filtered.length === 0 ? h('div', { style: S.hint }, '没有匹配「' + searchText + '」的条目') : null,
+        shownList.map(function (e) {
           return h('div', { key: e.key, style: S.listRow, onClick: function () { open(e.key); } },
             h('div', { style: { flex: 1, minWidth: 0 } },
               h('div', { style: S.listTitle }, prettyKey(e.key)),
               h('div', { style: S.listSub }, Math.round(e.bytes / 1024) + ' KB · ' + new Date(e.updatedAt).toLocaleString()),
             ),
-            h('div', { style: S.arrow }, '›'),
+            h('div', { style: S.arrow }, ICON_RIGHT),
           );
         }),
+        filtered.length > showCount
+          ? h('div', { style: Object.assign({}, S.listRow, { justifyContent: 'center', borderBottom: 'none' }), onClick: function () { setShowCount(showCount + 50); } },
+              h('span', { style: S.hint }, '显示更多（还有 ' + (filtered.length - showCount) + ' 条）'),
+            )
+          : null,
       );
     }
 
@@ -828,7 +883,7 @@ window.__ModuleLoader__.load({
         check ? h('div', { style: S.card },
           h('div', { style: S.row }, h('b', null, '体检结果'), h('span', { style: check.ok ? S.ok : S.err }, check.ok ? '通过' : '有问题')),
           (check.missing || []).slice(0, 10).map(function (x, i) {
-            return h('div', { key: 'm' + i, style: S.hint }, '缺失：' + x.section + '.' + x.id + '（' + x.path + '）');
+            return h('div', { key: 'm' + i, style: S.hint }, '缺失：' + (SECTION_CN[x.section] || x.section) + ' · ' + x.id + '（' + x.path + '）');
           }),
         ) : null,
         items.map(function (item) {
@@ -839,7 +894,7 @@ window.__ModuleLoader__.load({
               h('b', { style: { flex: 1, minWidth: 0 } }, item.label),
               h('span', { style: item.exists ? S.ok : S.err }, item.exists ? '✓' : '缺失'),
             ),
-            h('div', { style: S.mono }, key),
+            h('div', { style: S.listSub }, (SECTION_CN[item.section] || item.section) + ' · ' + item.id),
             h('div', { style: S.row },
               h('input', {
                 style: Object.assign({}, S.input, { flex: 1 }),
@@ -996,7 +1051,7 @@ window.__ModuleLoader__.load({
 
       return h('div', { style: S.wrap },
         h('div', { style: S.header },
-          h('button', { style: S.backBtn, onClick: cat ? back : load }, cat ? '‹' : '↻'),
+          h('button', { style: S.backBtn, onClick: cat ? back : load }, cat ? ICON_BACK : ICON_REFRESH),
           h('div', { style: S.headerMain },
             h('div', { style: S.headerTitle }, crumbs[crumbs.length - 1]),
             h('div', { style: S.headerSub }, crumbs.join(' › ')),
