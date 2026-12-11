@@ -723,9 +723,12 @@ window.__ModuleLoader__.load({
       return h('div', null,
         h('div', { style: S.card },
           h('div', { style: S.row }, h('b', { style: { flex: 1 } }, '功能自测'), h('button', { style: S.btn, onClick: run }, busy ? '运行中…' : '运行自测')),
-          h('div', { style: S.hint }, '会真的读一条数据、写探测、写一条审计。'),
+          h('div', { style: S.hint }, '12 项：注册表/路径/可写/读数据/读写闭环/任务状态/调度器/事件桥/审计/日志/扩展包/管理桥。会真的做一遍操作。'),
           err ? h('div', { style: S.err }, err) : null,
-          body ? h('div', { style: body.ok ? S.ok : S.err }, body.ok ? '全部通过' : '有失败项') : null,
+          body ? h('div', { style: body.ok ? S.ok : S.err },
+            (body.ok ? '全部通过' : '有失败项') + ' · ' + body.passed + '/' + body.total
+            + (body.skipped ? '（' + body.skipped + ' 项临时跳过）' : ''),
+          ) : null,
         ),
         items.map(function (x) {
           return h('div', { key: x.id, style: S.listRow },

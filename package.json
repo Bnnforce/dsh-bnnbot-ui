@@ -1,6 +1,6 @@
 {
   "name": "dsh-bnnbot-ui",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "QQ bot 用户数据面板：路径表、数据总览、一致性检查（只读）。为 DeepSeek Harness 设计。",
   "type": "module",
   "main": "lib/index.js",
