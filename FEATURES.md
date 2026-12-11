@@ -47,3 +47,15 @@
 | POST | `/bnnbot/selftest` | 运行期自测 |
 
 写操作全部记审计（`logs/admin-audit.jsonl`）。
+
+
+## 模块管理（0.13.0）
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET | `/bnnbot/modules/managed` | 内置 + 外部模块清单 |
+| POST | `/bnnbot/modules/toggle` | 启用/停用（需重启） |
+| POST | `/bnnbot/modules/install-official` | 铺设官方模块 |
+| POST | `/bnnbot/modules/install-zip` | 安装 zip（默认停用） |
+| POST | `/bnnbot/modules/uninstall` | 卸载（进归档） |
+| POST | `/bnnbot/modules/rescan` | 重新扫描 |

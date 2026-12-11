@@ -727,6 +727,7 @@ window.__ModuleLoader__.load({
       ['tasks', '任务中心'],
       ['paths', '路径管理'],
       ['plugins', '插件'],
+      ['modules', '模块'],
       ['maintenance', '维护清理'],
       ['logs', '日志'],
       ['selftest', '自测'],
@@ -1108,6 +1109,137 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function ModulesView() {
+      const [data, setData] = useState(null);
+      const [err, setErr] = useState('');
+      const [note, setNote] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [confirmPkg, setConfirmPkg] = useState('');
+
+      const load = useCallback(function () {
+        setErr('');
+        setBusy(true);
+        api('/modules/managed')
+          .then(function (r) { setData(r); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setBusy(false); });
+      }, []);
+
+      useEffect(function () { load(); }, [load]);
+
+      const installOfficial = function () {
+        setNote('');
+        setBusy(true);
+        apiPost('/modules/install-official', {})
+          .then(function (r) {
+            setNote('官方模块：复制 ' + ((r && r.copied) || []).length + '，跳过 ' + ((r && r.skipped) || []).length + '（重启后生效）');
+            return load();
+          })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setBusy(false); });
+      };
+
+      const installZip = function (file) {
+        if (!file) return;
+        setNote('读取 zip…');
+        setBusy(true);
+        const reader = new FileReader();
+        reader.onload = function () {
+          const b64 = String(reader.result || '').split(',')[1] || '';
+          apiPost('/modules/install-zip', { data: b64 })
+            .then(function (r) {
+              setNote('已安装 ' + ((r && r.id) || '模块') + '（默认停用，需手动启用）');
+              return load();
+            })
+            .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+            .then(function () { setBusy(false); });
+        };
+        reader.onerror = function () { setErr('读文件失败'); setBusy(false); };
+        reader.readAsDataURL(file);
+      };
+
+      const toggle = function (m) {
+        setNote('');
+        setBusy(true);
+        apiPost('/modules/toggle', { id: m.id, enabled: !m.enabled })
+          .then(function () {
+            setNote((m.enabled ? '已停用 ' : '已启用 ') + m.name + '（重启 DSH 后生效）');
+            return load();
+          })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setBusy(false); });
+      };
+
+      const items = (data && data.items) || [];
+      const builtin = items.filter(function (x) { return x.source === 'builtin'; });
+      const external = items.filter(function (x) { return x.source === 'external'; });
+
+      const renderRow = function (m) {
+        return h('div', { key: m.source + m.id, style: S.card },
+          h('div', { style: S.row },
+            h('b', { style: { flex: 1, minWidth: 0 } }, m.name),
+            h(StatusBadge, { on: m.enabled }),
+          ),
+          h('div', { style: S.listSub }, m.id + ' · ' + m.version + (m.author ? ' · ' + m.author : '')),
+          m.description ? h('div', { style: S.hint }, m.description) : null,
+          m.kind ? h('div', { style: S.listSub }, '数据类 ' + m.kind + ' · 工具 ' + m.tools + ' · 任务 ' + m.tasks) : null,
+          h('div', { style: Object.assign({}, S.row, { marginTop: 10, justifyContent: 'flex-start', gap: 8 }) },
+            h('button', { style: S.btn, onClick: function () { toggle(m); } }, m.enabled ? '停用' : '启用'),
+            m.source === 'external'
+              ? h('button', { style: S.btnDanger, onClick: function () {
+                  if (confirmPkg !== m.id) { setConfirmPkg(m.id); setNote('再点一次确认卸载（移到归档，可恢复）'); return; }
+                  setConfirmPkg('');
+                  setBusy(true);
+                  apiPost('/modules/uninstall', { id: m.id, confirm: true })
+                    .then(function () { setNote('已卸载 ' + m.name); return load(); })
+                    .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+                    .then(function () { setBusy(false); });
+                } }, confirmPkg === m.id ? '确认卸载' : '卸载')
+              : null,
+          ),
+        );
+      };
+
+      return h('div', null,
+        h('div', { style: S.card },
+          h('div', { style: S.row },
+            h('b', { style: { flex: 1 } }, '模块'),
+            h('button', { style: S.btn, onClick: load }, busy ? '读取中…' : '刷新'),
+          ),
+          h('div', { style: S.listSub }, '内置 ' + builtin.length + ' · 外部 ' + external.length),
+          data && data.root ? h('div', { style: S.mono }, '外部模块目录：' + data.root) : null,
+          data && !data.modulesEnabled
+            ? h('div', { style: Object.assign({}, S.warn, { marginTop: 8 }) }, '外部模块功能未开启（config.modulesEnabled）')
+            : null,
+          h('div', { style: Object.assign({}, S.hint, { marginTop: 8 }) }, '模块是可执行代码，只启用你信任的。启用/停用需重启 DSH 生效。'),
+          h('div', { style: Object.assign({}, S.row, { marginTop: 12, justifyContent: 'flex-start', gap: 10 }) },
+            h('button', { style: S.btn, onClick: installOfficial }, '铺设官方模块'),
+            h('label', { style: Object.assign({}, S.btn, { display: 'inline-flex', alignItems: 'center' }) },
+              '安装 zip…',
+              h('input', {
+                type: 'file', accept: '.zip', style: { display: 'none' },
+                onChange: function (e) { installZip(e.target.files && e.target.files[0]); },
+              }),
+            ),
+          ),
+          err ? h('div', { style: Object.assign({}, S.err, { marginTop: 8 }) }, err) : null,
+          note ? h('div', { style: Object.assign({}, S.ok, { marginTop: 8 }) }, note) : null,
+        ),
+        (data && data.errors || []).length
+          ? h('div', { style: S.card },
+              h('div', { style: S.err }, '扫描问题 ' + data.errors.length),
+              data.errors.slice(0, 5).map(function (e, i) { return h('div', { key: i, style: S.hint }, e.error); }),
+            )
+          : null,
+        external.length ? h('div', null,
+          h('div', { style: Object.assign({}, S.hint, { margin: '12px 2px 6px', fontWeight: 600 }) }, '外部 · ' + external.length),
+          external.map(renderRow),
+        ) : null,
+        h('div', { style: Object.assign({}, S.hint, { margin: '12px 2px 6px', fontWeight: 600 }) }, '内置 · ' + builtin.length),
+        builtin.map(renderRow),
+      );
+    }
+
     function RegistryPaths() {
       const [data, setData] = useState(null);
       const [err, setErr] = useState('');
@@ -1351,6 +1483,7 @@ window.__ModuleLoader__.load({
             : sys === 'tasks' ? h(Tasks, null)
               : sys === 'paths' ? h('div', null, h(Paths, { data: paths }), h(RegistryPaths, null))
                 : sys === 'plugins' ? h(Plugins, null)
+                  : sys === 'modules' ? h(ModulesView, null)
                   : sys === 'maintenance' ? h(Maintenance, null)
                     : sys === 'logs' ? h(LogsView, null)
                       : h(SelftestView, null))
