@@ -875,6 +875,25 @@ window.__ModuleLoader__.load({
       );
     }
 
+    class Boundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { err: '' };
+      }
+      static getDerivedStateFromError(e) {
+        return { err: String(e && e.message ? e.message : e) };
+      }
+      render() {
+        if (this.state.err) {
+          return h('div', { style: { padding: 10, color: '#e6a0a0', fontSize: 12, lineHeight: 1.5 } },
+            '这个页面出错了：' + this.state.err,
+            h('div', { style: { marginTop: 6, opacity: 0.7 } }, '点左上返回，或重启 DSH 后再试。'),
+          );
+        }
+        return this.props.children;
+      }
+    }
+
     function Section() {
       const [data, setData] = useState(null);
       const [paths, setPaths] = useState(null);
@@ -951,7 +970,7 @@ window.__ModuleLoader__.load({
         ),
         loading && h('div', { style: S.hint }, '加载中…'),
         err && h('div', { style: S.err }, '加载失败：' + err),
-        !loading && !err && body,
+        !loading && !err && h(Boundary, null, body),
       );
     }
 
