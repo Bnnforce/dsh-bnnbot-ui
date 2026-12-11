@@ -389,35 +389,48 @@ window.__ModuleLoader__.load({
           err ? h('div', { style: Object.assign({}, S.err, { marginTop: 8 }) }, err) : null,
           note ? h('div', { style: Object.assign({}, S.ok, { marginTop: 8 }) }, note) : null,
         ),
-        items.map(function (x) {
-          const stateText = !x.installed ? '未安装' : (x.outdated ? '可更新' : '已安装');
-          const stateStyle = !x.installed ? S.err : (x.outdated ? S.warn : S.ok);
-          const isBusy = updating === x.pkg;
-          return h('div', { key: x.pkg, style: S.card },
-            h('div', { style: S.row },
-              h('b', { style: { flex: 1, minWidth: 0 } }, x.label),
-              h('span', { style: stateStyle }, stateText),
-            ),
-            h('div', { style: S.mono }, x.pkg),
-            h('div', { style: S.row },
-              h('span', { style: S.hint }, '本地 ' + (x.version ? 'v' + x.version : '—')),
-              h('span', { style: S.hint }, '最新 ' + (x.latest ? 'v' + x.latest : '未发布')),
-            ),
-            h('div', { style: S.listSub }, x.hint),
-            x.outdated
-              ? h('div', { style: Object.assign({}, S.row, { marginTop: 10, justifyContent: 'flex-start', gap: 8 }) },
-                  h('button', {
-                    style: S.btn,
-                    onClick: function () {
-                      if (confirmPkg === x.pkg) update(x.pkg);
-                      else setConfirmPkg(x.pkg);
-                    },
-                  }, isBusy ? '更新中…' : (confirmPkg === x.pkg ? '确认更新到 v' + x.latest : '更新')),
-                  confirmPkg === x.pkg ? h('span', { style: S.hint }, '会执行 pnpm add，完成后需重启 DSH') : null,
-                )
-              : null,
-          );
-        }),
+        (function () {
+          const renderPlugin = function (x) {
+            const stateText = !x.installed ? '未安装' : (x.outdated ? '可更新' : '已安装');
+            const stateStyle = !x.installed ? S.err : (x.outdated ? S.warn : S.ok);
+            const isBusy = updating === x.pkg;
+            return h('div', { key: x.pkg, style: S.card },
+              h('div', { style: S.row },
+                h('b', { style: { flex: 1, minWidth: 0 } }, x.label),
+                h('span', { style: stateStyle }, stateText),
+              ),
+              h('div', { style: S.mono }, x.pkg),
+              h('div', { style: S.row },
+                h('span', { style: S.hint }, '本地 ' + (x.version ? 'v' + x.version : '—')),
+                h('span', { style: S.hint }, '最新 ' + (x.latest ? 'v' + x.latest : '未发布')),
+              ),
+              h('div', { style: S.listSub }, x.hint),
+              x.outdated
+                ? h('div', { style: Object.assign({}, S.row, { marginTop: 10, justifyContent: 'flex-start', gap: 8 }) },
+                    h('button', {
+                      style: S.btn,
+                      onClick: function () {
+                        if (confirmPkg === x.pkg) update(x.pkg);
+                        else setConfirmPkg(x.pkg);
+                      },
+                    }, isBusy ? '更新中…' : (confirmPkg === x.pkg ? '确认更新到 v' + x.latest : '更新')),
+                    confirmPkg === x.pkg ? h('span', { style: S.hint }, '会执行 pnpm add，完成后需重启 DSH') : null,
+                  )
+                : null,
+            );
+          };
+          const groups = [
+            ['可更新', items.filter(function (x) { return x.outdated; })],
+            ['已安装', items.filter(function (x) { return x.installed && !x.outdated; })],
+            ['未安装', items.filter(function (x) { return !x.installed; })],
+          ].filter(function (g) { return g[1].length > 0; });
+          return groups.map(function (g) {
+            return h('div', { key: g[0] },
+              h('div', { style: Object.assign({}, S.hint, { margin: '14px 2px 6px', fontWeight: 600 }) }, g[0] + ' · ' + g[1].length),
+              g[1].map(renderPlugin),
+            );
+          });
+        })(),
         !items.length && !busy ? h('div', { style: S.hint }, '读取不到 profile（业务包未启用？）') : null,
       );
     }
@@ -913,10 +926,16 @@ window.__ModuleLoader__.load({
               onChange: function (e) { setText(e.target.value); },
             }),
           ),
-          h('div', { style: S.row },
-            h('button', { style: S.btn, onClick: save }, busy ? '保存中…' : '保存'),
+          h('div', {
+            style: {
+              position: 'sticky', bottom: 0, zIndex: 3, display: 'flex', gap: 10,
+              padding: '12px 0', marginTop: 4, background: SOFT,
+              backdropFilter: 'blur(6px)',
+            },
+          },
+            h('button', { style: Object.assign({}, S.btn, { flex: 1 }), onClick: save }, busy ? '保存中…' : '保存'),
             entry.writable
-              ? h('button', { style: S.btnDanger, onClick: del }, confirmDel ? '确认删除' : '删除')
+              ? h('button', { style: Object.assign({}, S.btnDanger, { minWidth: 96 }), onClick: del }, confirmDel ? '确认删除' : '删除')
               : h('span', { style: S.hint }, '系统生成，只读'),
           ),
         );
@@ -1296,7 +1315,10 @@ window.__ModuleLoader__.load({
         });
       } else if (cat === 'system') {
         body = sys
-          ? (sys === 'overview' ? h('div', null, h(Overview, { data: data }), h(Health, null))
+          ? (sys === 'overview' ? h('div', null,
+              h(HomeStatus, { onJump: function (target) { setSys(target); } }),
+              h(Overview, { data: data }),
+              h(Health, null))
             : sys === 'tasks' ? h(Tasks, null)
               : sys === 'paths' ? h('div', null, h(Paths, { data: paths }), h(RegistryPaths, null))
                 : sys === 'plugins' ? h(Plugins, null)
