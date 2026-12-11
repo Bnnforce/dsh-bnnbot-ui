@@ -92,59 +92,84 @@ window.__ModuleLoader__.load({
     const RED = '#d9463f';
 
     const S = {
-      wrap: { padding: '12px 14px', fontSize: 13, lineHeight: 1.6, color: 'inherit' },
-      tabs: { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' },
+      wrap: { padding: '8px 16px 32px', fontSize: 13, lineHeight: 1.6, color: 'inherit' },
+
+      // 顶部导航
+      header: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0 12px' },
+      backBtn: {
+        width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        borderRadius: 12, border: '1px solid ' + LINE, background: SOFT, color: 'inherit',
+        fontSize: 22, lineHeight: 1, cursor: 'pointer',
+      },
+      headerMain: { flex: 1, minWidth: 0 },
+      headerTitle: { fontSize: 16, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+      headerSub: { fontSize: 11, opacity: 0.55, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+
+      // 容器
+      card: { borderRadius: 14, padding: '14px 14px', marginBottom: 10, background: SOFT },
+      row: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '2px 0' },
+      hint: { opacity: 0.62, fontSize: 12, lineHeight: 1.5 },
+      err: { color: RED, fontSize: 12, whiteSpace: 'pre-wrap', lineHeight: 1.5 },
+      warn: { color: '#d9a441', fontSize: 12 },
+      ok: { color: GREEN, fontSize: 12 },
+      mono: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, wordBreak: 'break-all', opacity: 0.7 },
+      badge: { fontSize: 11, padding: '1px 8px', borderRadius: 999, background: SOFT, marginLeft: 6 },
+
+      // 列表
+      listRow: {
+        display: 'flex', alignItems: 'center', gap: 12, padding: '14px 4px',
+        borderBottom: '1px solid ' + LINE, cursor: 'pointer', minHeight: 60, boxSizing: 'border-box',
+      },
+      listTitle: { fontSize: 14, fontWeight: 600, lineHeight: 1.4 },
+      listSub: { fontSize: 11, opacity: 0.55, marginTop: 3, lineHeight: 1.4 },
+      arrow: { marginLeft: 'auto', opacity: 0.35, fontSize: 20, paddingLeft: 6 },
+      ellipsis: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+
+      // 一级卡片
+      grid: { display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 12 },
+      gridCard: {
+        width: 'calc(50% - 6px)', boxSizing: 'border-box', background: SOFT, borderRadius: 16,
+        padding: '16px 14px 14px', cursor: 'pointer', minHeight: 112,
+        display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8,
+      },
+      catIcon: { fontSize: 24, lineHeight: 1 },
+      catTitle: { fontSize: 16, fontWeight: 600, lineHeight: 1.3 },
+      catDesc: { fontSize: 11, opacity: 0.55, lineHeight: 1.45 },
+
+      // 表单
+      input: {
+        width: '100%', boxSizing: 'border-box', minHeight: 38, padding: '0 12px', fontSize: 13,
+        borderRadius: 10, border: '1px solid ' + LINE, background: SOFT, color: 'inherit',
+      },
+      textarea: {
+        width: '100%', boxSizing: 'border-box', padding: 12, fontSize: 12, lineHeight: 1.6,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        borderRadius: 12, border: '1px solid ' + LINE, background: SOFT, color: 'inherit', resize: 'vertical',
+      },
+      btn: {
+        minHeight: 38, padding: '0 16px', borderRadius: 10, border: '1px solid ' + LINE,
+        background: SOFT, color: 'inherit', cursor: 'pointer', fontSize: 13, fontWeight: 500,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      },
+      btnDanger: {
+        minHeight: 38, padding: '0 16px', borderRadius: 10, cursor: 'pointer', fontSize: 13,
+        border: '1px solid ' + RED, background: 'transparent', color: '#e6a0a0',
+      },
+      tabs: { display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
       tab: {
-        padding: '4px 10px', borderRadius: 6, border: '1px solid ' + LINE,
+        padding: '7px 14px', borderRadius: 999, border: '1px solid ' + LINE,
         background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 12,
       },
       tabOn: {
-        padding: '4px 10px', borderRadius: 6, border: '1px solid ' + ACCENT,
+        padding: '7px 14px', borderRadius: 999, border: '1px solid ' + ACCENT,
         background: SOFT, color: 'inherit', cursor: 'pointer', fontSize: 12, fontWeight: 600,
       },
-      hint: { opacity: 0.65, fontSize: 12 },
-      err: { color: RED, fontSize: 12, whiteSpace: 'pre-wrap' },
-      warn: { color: '#d9a441' },
-      ok: { color: GREEN, fontSize: 12 },
-      card: { border: '1px solid ' + LINE, borderRadius: 8, padding: '8px 10px', marginBottom: 8, background: 'transparent' },
-      row: { display: 'flex', justifyContent: 'space-between', gap: 10, padding: '2px 0' },
-      mono: { fontFamily: 'monospace', fontSize: 11, wordBreak: 'break-all', opacity: 0.85 },
-      input: {
-        flex: 1, minWidth: 0, padding: '4px 6px', fontSize: 12, borderRadius: 6,
-        border: '1px solid ' + LINE, background: 'transparent', color: 'inherit',
-      },
-      badge: { fontSize: 11, padding: '0 6px', borderRadius: 4, marginLeft: 6 },
       pre: {
-        background: SOFT, border: '1px solid ' + LINE, borderRadius: 6, padding: 8,
-        fontSize: 11, maxHeight: 260, overflow: 'auto', whiteSpace: 'pre-wrap',
-        wordBreak: 'break-all', color: 'inherit',
-      },
-      listRow: {
-        display: 'flex', alignItems: 'center', padding: '12px 10px',
-        borderBottom: '1px solid ' + LINE, cursor: 'pointer', minHeight: 48, boxSizing: 'border-box',
-      },
-      listTitle: { fontSize: 14, fontWeight: 600 },
-      listSub: { fontSize: 11, opacity: 0.65, marginTop: 2 },
-      arrow: { marginLeft: 'auto', opacity: 0.5, fontSize: 18, paddingLeft: 8 },
-      grid: { display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-      gridCard: {
-        width: 'calc(50% - 4px)', boxSizing: 'border-box', border: '1px solid ' + LINE,
-        borderRadius: 10, padding: '12px 10px', cursor: 'pointer', minHeight: 74,
-        display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-      },
-      catTitle: { fontSize: 15, fontWeight: 600, marginBottom: 4 },
-      catDesc: { fontSize: 11, opacity: 0.7 },
-      ellipsis: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-      btnDanger: {
-        padding: '4px 10px', fontSize: 12, borderRadius: 6, cursor: 'pointer',
-        border: '1px solid #c0504d', background: 'transparent', color: '#e6a0a0',
-      },
-      btn: {
-        padding: '3px 8px', borderRadius: 5, border: '1px solid ' + LINE,
-        background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 11,
+        background: SOFT, border: '1px solid ' + LINE, borderRadius: 12, padding: 12,
+        fontSize: 11, maxHeight: 300, overflow: 'auto', whiteSpace: 'pre-wrap',
+        wordBreak: 'break-all', color: 'inherit', lineHeight: 1.55,
       },
     };
-
     function Badge(props) {
       const color = props.good ? '#1f9d55' : '#d9463f';
       return h('span', {
@@ -526,8 +551,11 @@ window.__ModuleLoader__.load({
         h('div', { style: S.grid },
           CATS.map(function (c) {
             return h('div', { key: c.id, style: S.gridCard, onClick: function () { props.onOpen(c); } },
-              h('div', { style: S.catTitle }, (CAT_ICON[c.id] || '') + ' ' + c.label),
-              h('div', { style: S.catDesc }, c.desc),
+              h('div', { style: S.catIcon }, CAT_ICON[c.id] || '·'),
+              h('div', null,
+                h('div', { style: S.catTitle }, c.label),
+                h('div', { style: S.catDesc }, c.desc),
+              ),
             );
           }),
         ),
@@ -623,7 +651,7 @@ window.__ModuleLoader__.load({
           h('div', { style: S.card },
             h('textarea', {
               rows: 14,
-              style: { width: '100%', boxSizing: 'border-box', fontFamily: 'monospace', fontSize: 12, padding: 8, borderRadius: 6, border: '1px solid ' + LINE, background: 'transparent', color: 'inherit' },
+              style: Object.assign({}, S.textarea, { minHeight: 280 }),
               value: text,
               onChange: function (e) { setText(e.target.value); },
             }),
@@ -967,9 +995,12 @@ window.__ModuleLoader__.load({
       }
 
       return h('div', { style: S.wrap },
-        h('div', { style: S.row },
-          cat ? h('button', { style: S.btn, onClick: back }, '‹ 返回') : h('button', { style: S.btn, onClick: load }, '刷新'),
-          h('span', { style: S.hint }, crumbs.join(' › ')),
+        h('div', { style: S.header },
+          h('button', { style: S.backBtn, onClick: cat ? back : load }, cat ? '‹' : '↻'),
+          h('div', { style: S.headerMain },
+            h('div', { style: S.headerTitle }, crumbs[crumbs.length - 1]),
+            h('div', { style: S.headerSub }, crumbs.join(' › ')),
+          ),
         ),
         loading && h('div', { style: S.hint }, '加载中…'),
         err && h('div', { style: S.err }, '加载失败：' + err),
