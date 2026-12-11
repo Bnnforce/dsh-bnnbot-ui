@@ -1,7 +1,7 @@
 /**
- * plugins-route.test.mjs — 插件启用状态（只读）
+ * plugins-route.test.mjs — 我们自己的插件：装没装 / 版本 / 更新
  *
- * 守住：包名→id 规则、patch disabled 解析、缺 profile 给明确错误。
+ * 只测逻辑（npm 查询注入假函数，不联网）。
  */
 
 import { join } from 'node:path';
@@ -14,51 +14,41 @@ const home = makeTempDir('ui-plugins-');
 process.env.DSH_HOME = home;
 process.env.DSH_PROFILE = 'web';
 
-const { listPlugins, idOfPackage, patchStateOf, pluginsRoutes } = await import('../../lib/routes/plugins.js');
+const { idOfPackage, isOutdated, listPlugins, pluginsRoutes } = await import('../../lib/routes/plugins.js');
 
 const dir = join(home, 'profiles', 'web');
-mkdirSync(dir, { recursive: true });
+mkdirSync(join(dir, 'node_modules', 'dsh-bnnbot'), { recursive: true });
+mkdirSync(join(dir, 'node_modules', 'dsh-bnnbot-ui'), { recursive: true });
 
-await s.t('idOfPackage：包名 → cordis id', () => {
+await s.t('idOfPackage：包名 → id', () => {
   s.eq(idOfPackage('dsh-bnnbot'), 'bnnbot', 'dsh-bnnbot');
-  s.eq(idOfPackage('dsh-bnnbot-ui'), 'bnnbot-ui', 'dsh-bnnbot-ui');
   s.eq(idOfPackage('@zaofan/dsh-qqbot'), 'qqbot', '@zaofan');
-  s.eq(idOfPackage('dsh-bnnbotbox'), 'bnnbotbox', 'bnnbotbox');
 });
 
-await s.t('patchStateOf：块存在与否要分开', () => {
-  const text = ['- id: a', '  disabled: true', '- id: b', '  name: x', '- id: c', '  disabled: false'].join('\n');
-  s.eq(patchStateOf(text, 'a'), { declared: true, disabled: true }, 'a 停用');
-  s.eq(patchStateOf(text, 'b'), { declared: true, disabled: null }, 'b 声明未写');
-  s.eq(patchStateOf(text, 'c'), { declared: true, disabled: false }, 'c 启用');
-  s.eq(patchStateOf(text, 'zzz'), { declared: false, disabled: null }, '不存在');
+await s.t('isOutdated：版本比较', () => {
+  s.eq(isOutdated('0.30.0', '0.30.1'), true, '小版本落后');
+  s.eq(isOutdated('0.30.0', '0.30.0'), false, '相同');
+  s.eq(isOutdated('1.0.0', '0.9.0'), false, '本地更高');
+  s.eq(isOutdated('', '1.0.0'), false, '没版本不算');
 });
 
-await s.t('缺少 profile/package.json → 明确错误', () => {
-  const r = listPlugins();
-  s.eq(r.ok, false, '不 ok');
-  s.has(r.error, '找不到', '说明原因');
-});
-
-await s.t('正常读取：业务插件带启用状态、跳过工具链依赖', () => {
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({
-    dependencies: { 'dsh-bnnbot': 'link:', 'dsh-bnnbot-ui': 'link:', '@zaofan/dsh-qqbot': '1.0.0', '@napi-rs/canvas': '1' },
-  }), 'utf8');
-  writeFileSync(join(dir, 'cordis.patch.yml'), ['- id: bnnbot', '  name: dsh-bnnbot', '- id: bnntasks-ui', '  disabled: true'].join('\n'), 'utf8');
-  const r = listPlugins();
-  s.eq(r.ok, true, 'ok');
-  s.eq(r.data.items.length, 3, '三个（跳过 @napi-rs）');
+await s.t('列我们的插件（含安装状态）', async () => {
+  writeFileSync(join(dir, 'node_modules', 'dsh-bnnbot', 'package.json'), JSON.stringify({ name: 'dsh-bnnbot', version: '0.30.0' }), 'utf8');
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'dsh-bnnbot': 'link:./x' } }), 'utf8');
+  const r = await listPlugins(false, { fetchLatest: async () => '0.30.1' });
+  s.eq(r.items.length, 5, '固定 5 个插件');
   const by = {};
-  for (const x of r.data.items) by[x.pkg] = x;
-  s.eq(by['dsh-bnnbot'].enabled, true, 'bnnbot 启用');
-  s.eq(by['dsh-bnnbot'].declared, true, '在 patch 里声明');
-  s.eq(by['@zaofan/dsh-qqbot'].declared, false, 'qqbot 未声明');
+  for (const x of r.items) by[x.pkg] = x;
+  s.eq(by['dsh-bnnbot'].installed, true, 'bnnbot 已装');
+  s.eq(by['dsh-bnnbot'].version, '0.30.0', '版本读到');
+  s.eq(by['dsh-bnnbot'].outdated, true, '可更新');
+  s.eq(by['bnn-custom'].installed, false, '扩展包未装');
 });
 
 await s.t('端点：200 + data', async () => {
   const routes = pluginsRoutes({ guarded: (fn) => fn });
   const res = fakeRes();
-  await routes['/bnnbot/plugins']({ method: 'GET' }, res);
+  await routes['/bnnbot/plugins']({ method: 'GET', url: '/bnnbot/plugins' }, res);
   s.eq(res.code, 200, '200');
   s.ok(Array.isArray(res.json.data.items), '有 items');
 });

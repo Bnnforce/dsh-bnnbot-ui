@@ -1,5 +1,53 @@
 # CHANGELOG
 
+## 0.6.1 — 2026-12-11
+
+### 改：首页与插件页
+
+- 首页：一级分类改成 2 列网格卡片（图标 + 标题 + 描述），不再是一列文字
+- 插件页：只列**我们自己的 5 个插件**（QQ 上游 / Bnn 主插件 / 面板 / 扩展包 / 哔哩哔哩），
+  显示「已装 / 未装 / 可更新」、本地版本、npm 最新版；「检测更新」按钮强制重查（缓存 10 分钟）
+- 内容列表：长文件名（openid.md）不再挤出屏幕 —— 截断成 `FFB0C015…`，
+  完整名放 title 提示；元信息（大小/时间）只保留大小
+
+### 说明
+
+npm 未发布的包（dsh-bnnbot / dsh-bnnbot-ui / bnn-custom）最新版显示「—」，属正常。
+
+## 0.6.0 — 2026-12-11
+
+### 改：面板改成三级界面
+
+```
+一级：记忆 / 群史 / 人物 / 积分与玩法 / 系统
+  ↓
+二级：分类下的数据集（群记忆、群友小传、消息存档…）
+  ↓
+三级：条目列表 → 查看 / 编辑 / 删除（软删，可恢复）
+```
+
+- 顶部面包屑 + 返回，最多三步
+- 编辑：markdown 文本域；JSON 保存前校验
+- 删除：二次点击确认，移到 archive/trash，可恢复
+- 系统分类：概览体检 / 任务中心 / 路径管理 / 插件 / 维护 / **日志** / **自测**
+
+### 新增端点
+
+`GET /bnnbot/content/list|read`、`POST /bnnbot/content/write|remove|restore`、
+`GET /bnnbot/logs/list|read`、`POST /bnnbot/selftest`。
+
+## 0.5.1 — 2026-12-11
+
+### 修：路径/维护端点读错注册表
+
+面板在 DSH 工具沙箱里运行时 `process.env.BNN_WORKSPACE_ROOT` 可能指向 `tmp/tools-*`，
+导致 `derivePaths()` 推出错误工作区，路径管理与维护页报「读不到注册表」。
+
+改为：`currentPaths()` / `currentRegistry()` **优先走业务插件管理桥**
+（`bnnbot.admin.v1.paths.info()` / `paths.registry()`），桥不在才回落快照/推导。
+
+新增 `verify-ui-paths.mjs`（8 项断言）验证来源为 plugin 且 check 通过。
+
 ## 0.5.0 — 2026-12-10
 
 ### 管理台全面化（主人要求「能管的都要能管」）
