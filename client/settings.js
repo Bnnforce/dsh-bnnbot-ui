@@ -522,7 +522,14 @@ window.__ModuleLoader__.load({
                       return h('div', { key: x.id, style: Object.assign({}, S.card, { padding: '10px 12px' }) },
                         h('div', { style: S.row },
                           h('b', { style: { flex: 1, minWidth: 0 } }, x.run || x.id),
-                          h('span', { style: x.enabled ? S.ok : S.hint }, x.enabled ? '启用' : '停用'),
+                          h('button', {
+                            style: S.btn,
+                            onClick: function () {
+                              apiPost('/tasks', { action: 'external-toggle', id: x.id, enabled: !x.enabled })
+                                .then(function () { setNote((x.enabled ? '已停用 ' : '已启用 ') + (x.run || x.id) + '（下次调度生效）'); return load(); })
+                                .catch(function (e) { setErr(String(e && e.message ? e.message : e)); });
+                            },
+                          }, x.enabled ? '停用' : '启用'),
                         ),
                         h('div', { style: S.listSub }, x.id + ' · 周期 ' + Math.round(x.everyMs / 60000) + ' 分钟'),
                         x.note ? h('div', { style: S.listSub }, x.note) : null,
