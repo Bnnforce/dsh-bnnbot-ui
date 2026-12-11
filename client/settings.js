@@ -718,18 +718,22 @@ window.__ModuleLoader__.load({
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
           .then(function () { setBusy(false); });
       };
+      const body = res && res.data ? res.data : null;
+      const items = (body && body.items) || [];
       return h('div', null,
         h('div', { style: S.card },
-          h('div', { style: S.row }, h('b', null, '功能自测'), h('button', { style: S.btn, onClick: run }, busy ? '运行中…' : '运行自测')),
+          h('div', { style: S.row }, h('b', { style: { flex: 1 } }, '功能自测'), h('button', { style: S.btn, onClick: run }, busy ? '运行中…' : '运行自测')),
           h('div', { style: S.hint }, '会真的读一条数据、写探测、写一条审计。'),
           err ? h('div', { style: S.err }, err) : null,
-          res ? h('div', { style: res.ok ? S.ok : S.err }, res.ok ? '全部通过' : '有失败项') : null,
+          body ? h('div', { style: body.ok ? S.ok : S.err }, body.ok ? '全部通过' : '有失败项') : null,
         ),
-        (res ? res.items : []).map(function (x) {
-          return h('div', { key: x.id, style: S.row },
-            h('span', { style: x.ok ? S.ok : S.err }, x.ok ? '✓' : '✗'),
-            h('span', null, x.label),
-            h('span', { style: S.hint }, x.detail || ''),
+        items.map(function (x) {
+          return h('div', { key: x.id, style: S.listRow },
+            h('span', { style: Object.assign({}, x.ok ? S.ok : S.err, { width: 18, flexShrink: 0 }) }, x.ok ? '✓' : '✗'),
+            h('div', { style: { flex: 1, minWidth: 0 } },
+              h('div', { style: S.listTitle }, x.label),
+              h('div', { style: S.listSub }, x.detail || ''),
+            ),
           );
         }),
       );

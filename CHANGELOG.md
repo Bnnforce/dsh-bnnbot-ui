@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 0.6.3 — 2026-12-11
+
+### 修：运行自测后整页白屏
+
+`SelftestView` 把 `apiPost` 的返回值当成 `data` 用（`res.items`），
+实际返回的是整包 `{ok, data:{ok, items}}` ⇒ `undefined.map` 抛错 ⇒ React 整棵子树卸载 ⇒ 白屏。
+
+改为读 `res.data.items`，并给列表加空兜底。
+
 ## 0.6.2 — 2026-12-11
 
 ### 修：二级/三级列表重做（可点、不溢出）
