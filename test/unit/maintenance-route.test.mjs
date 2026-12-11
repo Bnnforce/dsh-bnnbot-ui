@@ -70,8 +70,8 @@ await s.t('GET 只报不动', async () => {
   const res = fakeRes();
   await routes['/bnnbot/data/maintenance'](fakeReq({ method: 'GET' }), res);
   s.eq(res.json.ok, true, 'ok');
-  s.eq(res.json.applied, false, 'applied');
-  s.eq(res.json.expiredFiles, 1, '过期 1');
+  s.eq(res.json.data && res.json.data.ok, true, 'data.ok');
+  s.eq(res.json.data.expiredFiles, 1, '过期 1');
   s.eq(existsSync(join(env.ud, 'logs', 'old.log')), true, '文件还在');
 });
 
@@ -87,10 +87,10 @@ await s.t('POST 带 apply 真的移动', async () => {
   const res = fakeRes();
   await routes['/bnnbot/data/maintenance'](fakeReq({ method: 'POST', body: { apply: true } }), res);
   s.eq(res.json.ok, true, 'ok');
-  s.eq(res.json.applied, true, 'applied');
-  s.eq(res.json.moved, 1, 'moved');
+  s.eq(res.json.data && typeof res.json.data.moved === 'number', true, 'data.moved');
+  s.eq(res.json.data.moved, 1, 'moved');
   s.eq(existsSync(join(env.ud, 'logs', 'old.log')), false, '原位置没了');
-  s.eq(existsSync(res.json.trashDir), true, '归档目录存在');
+  s.eq(existsSync(res.json.data.trashDir), true, '归档目录存在');
 });
 
 await s.t('没有注册表时给出明确原因', async () => {

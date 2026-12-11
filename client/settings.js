@@ -201,6 +201,7 @@ window.__ModuleLoader__.load({
           h('div', { style: Object.assign({}, S.mono, { marginTop: 6 }) }, d.root),
           h('div', { style: Object.assign({}, S.hint, { marginTop: 8 }) }, '登记条目 ' + d.totalEntries + ' 条'),
         ),
+        !(d.sections && d.sections.length) ? h('div', { style: S.card }, h('div', { style: S.hint }, '还没有数据分区（注册表为空？）')) : null,
         h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 } },
           (d.sections || []).map(function (sec) {
             return h('div', { key: sec.key, style: S.card },
@@ -289,6 +290,7 @@ window.__ModuleLoader__.load({
           d.reason ? h('div', { style: S.hint }, d.reason) : null,
           d.generatedAt ? h('div', { style: S.hint }, '快照时间 ' + d.generatedAt) : null,
         ),
+        !(d.rows && d.rows.length) ? h('div', { style: S.card }, h('div', { style: S.hint }, '没有可显示的路径')) : null,
         d.rows.map(function (r) {
           return h('div', { key: r.key, style: S.card },
             h('div', { style: S.row },
@@ -569,66 +571,83 @@ window.__ModuleLoader__.load({
       const [plan, setPlan] = useState(null);
       const [result, setResult] = useState(null);
       const [err, setErr] = useState('');
+      const [note, setNote] = useState('');
       const [busy, setBusy] = useState(false);
       const [confirm, setConfirm] = useState(false);
 
       const load = useCallback(function () {
         setErr('');
+        setNote('');
         setResult(null);
         setConfirm(false);
         setBusy(true);
         api('/data/maintenance')
-          .then(function (r) { setPlan(r); })
+          .then(function (r) {
+            setPlan(r);
+            setNote(r && r.expiredFiles > 0
+              ? '扫描完成：' + r.scanned + ' 个文件，其中 ' + r.expiredFiles + ' 个已过期'
+              : '扫描完成：' + ((r && r.scanned) || 0) + ' 个文件，没有过期文件');
+          })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
           .then(function () { setBusy(false); });
       }, []);
 
       const apply = useCallback(function () {
         setErr('');
+        setNote('');
         setBusy(true);
         apiPost('/data/maintenance', { apply: true })
-          .then(function (r) { setResult(r); setPlan(null); setConfirm(false); })
+          .then(function (r) { setResult(r && r.data ? r.data : r); setPlan(null); setConfirm(false); })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
           .then(function () { setBusy(false); });
       }, []);
 
       useEffect(function () { load(); }, [load]);
 
+      const items = (plan && plan.items) || [];
       return h('div', null,
         h('div', { style: S.card },
           h('div', { style: S.row },
-            h('b', null, '保留期清理'),
-            h('button', { style: S.btn, onClick: load }, '重新扫描'),
+            h('b', { style: { flex: 1, minWidth: 0 } }, '保留期清理'),
+            h('button', { style: S.btn, onClick: load }, busy ? '扫描中…' : (plan ? '重新扫描' : '开始扫描')),
           ),
-          h('div', { style: S.hint }, '按注册表的 retentionDays 找过期文件。清理是把文件移到 archive/trash/，不是删除，可恢复。'),
-          err ? h('div', { style: S.err }, err) : null,
-          busy ? h('div', { style: S.hint }, '处理中…') : null,
+          h('div', { style: S.listSub }, '按注册表的 retentionDays 找过期文件；清理是移到 archive/trash，不是删除，可恢复。'),
+          note ? h('div', { style: Object.assign({}, S.ok, { marginTop: 10 }) }, note) : null,
+          err ? h('div', { style: Object.assign({}, S.err, { marginTop: 10 }) }, '出错了：' + err) : null,
+          busy ? h('div', { style: Object.assign({}, S.hint, { marginTop: 10 }) }, '正在扫描…') : null,
         ),
-        plan ? h('div', { style: S.card },
+        result ? h('div', { style: S.card },
           h('div', { style: S.row },
-            h('span', null, '扫描 ' + plan.scanned + ' 个文件'),
-            h('span', null, '过期 ' + plan.expiredFiles + ' 个 / ' + human(plan.expiredBytes)),
+            h('b', { style: { flex: 1 } }, '清理完成'),
+            h('span', { style: S.ok }, '移动 ' + result.moved + ' 个 · ' + human(result.movedBytes) + ''),
           ),
-          (plan.items || []).map(function (x) {
+          h('div', { style: S.listSub }, '移到：' + (result.trashDir || '（无）')),
+          h('div', { style: S.hint }, '需要恢复时从上面目录把文件拷回原位置。'),
+        ) : null,
+        items.length ? h('div', { style: S.card },
+          h('div', { style: S.row },
+            h('b', { style: { flex: 1 } }, '过期项'),
+            h('span', { style: S.warn }, items.length + ' 项 / 过期 ' + plan.expiredFiles + ' 个'),
+          ),
+          items.map(function (x) {
             return h('div', { key: x.section + x.id, style: S.row },
               h('span', { style: S.listSub }, (SECTION_CN[x.section] || x.section) + ' · ' + x.id + '（保留 ' + x.days + ' 天）'),
-              h('span', null, x.expired + ' / ' + x.files),
+              h('span', { style: S.hint }, x.expired + ' / ' + x.files),
             );
           }),
-          plan.expiredFiles > 0
-            ? h('div', { style: Object.assign({}, S.row, { marginTop: 8 }) },
-                h('button', { style: S.btn, onClick: function () { setConfirm(true); } }, '清理这 ' + plan.expiredFiles + ' 个文件'),
-                confirm ? h('button', { style: S.btn, onClick: apply }, '确认，移动（可恢复）') : h('span', { style: S.hint }, '需二次确认'),
-              )
-            : h('div', { style: S.hint }, '没有过期文件。'),
+          h('div', { style: Object.assign({}, S.row, { marginTop: 12, justifyContent: 'flex-start', gap: 10 }) },
+            confirm
+              ? h('button', { style: S.btnDanger, onClick: apply }, '确认，移动这 ' + plan.expiredFiles + ' 个文件')
+              : h('button', { style: S.btn, onClick: function () { setConfirm(true); } }, '清理这 ' + plan.expiredFiles + ' 个文件'),
+            confirm ? h('span', { style: S.hint }, '再点一次才执行（可恢复）') : null,
+          ),
         ) : null,
-        result ? h('div', { style: S.card },
-          h('div', { style: S.ok }, '已移动 ' + result.moved + ' 个文件（' + human(result.movedBytes) + '）'),
-          h('div', { style: S.mono }, result.trashDir || '（无）'),
+        plan && plan.expiredFiles === 0 ? h('div', { style: S.card },
+          h('div', { style: S.ok }, '没有过期文件，无需清理'),
+          h('div', { style: S.listSub }, '扫描范围：' + plan.scanned + ' 个文件 / ' + human(plan.totalBytes)),
         ) : null,
       );
     }
-
 
     // ── 三级信息架构 ──
     const CATS = [
@@ -927,6 +946,7 @@ window.__ModuleLoader__.load({
           err ? h('div', { style: S.err }, err) : null,
         ),
         !list ? h('div', { style: S.hint }, '加载中…') : null,
+        list && (list.items || []).length === 0 ? h('div', { style: S.card }, h('div', { style: S.hint }, '还没有日志文件')) : null,
         (list ? list.items : []).map(function (x) {
           return h('div', { key: x.name, style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { open(x.name); } },
             h('div', { style: S.row }, h('b', null, x.name), h('span', { style: S.hint }, Math.round(x.bytes / 1024) + ' KB · ' + new Date(x.updatedAt).toLocaleString())),
@@ -1001,6 +1021,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [editing, setEditing] = useState({});
       const [check, setCheck] = useState(null);
+      const [savedKey, setSavedKey] = useState('');
 
       const load = useCallback(function () {
         setErr('');
@@ -1029,7 +1050,7 @@ window.__ModuleLoader__.load({
         setNote('');
         setBusy(true);
         apiPost('/paths/registry', { section: item.section, id: item.id, path: next })
-          .then(function () { setNote('已保存：' + key + '（备份在 archive/bak/registry/）'); return load(); })
+          .then(function () { setSavedKey(key); setNote(''); return load(); })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
           .then(function () { setBusy(false); });
       };
@@ -1055,6 +1076,7 @@ window.__ModuleLoader__.load({
             return h('div', { key: 'm' + i, style: S.hint }, '缺失：' + (SECTION_CN[x.section] || x.section) + ' · ' + x.id + '（' + x.path + '）');
           }),
         ) : null,
+        !items.length ? h('div', { style: S.card }, h('div', { style: S.hint }, '没有可调路径（业务插件未启用？）')) : null,
         items.map(function (item) {
           const key = item.section + '.' + item.id;
           const val = editing[key] !== undefined ? editing[key] : item.path;
@@ -1064,6 +1086,7 @@ window.__ModuleLoader__.load({
               h('span', { style: item.exists ? S.ok : S.err }, item.exists ? '✓' : '缺失'),
             ),
             h('div', { style: S.listSub }, (SECTION_CN[item.section] || item.section) + ' · ' + item.id),
+            savedKey === key ? h('div', { style: Object.assign({}, S.ok, { marginTop: 4 }) }, '✓ 已保存（旧配置在 archive/bak/registry/）') : null,
             h('div', { style: S.row },
               h('input', {
                 style: Object.assign({}, S.input, { flex: 1 }),
