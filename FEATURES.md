@@ -30,3 +30,20 @@
 - 来源：`sec-fetch-site: same-origin`
 - 网络：仅 127.0.0.1 / ::1
 - 写操作：全部记审计
+
+
+## 三级界面与内容端点（0.6.0）
+
+一级：记忆 / 群史 / 人物 / 积分与玩法 / 系统；二级：数据集；三级：条目（查看/编辑/删除）。
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET | `/bnnbot/content/list?kind=` | 列某数据集条目 |
+| GET | `/bnnbot/content/read?kind=&key=` | 读一条 |
+| POST | `/bnnbot/content/write` | 改一条（写前备份） |
+| POST | `/bnnbot/content/remove` | 软删（需 confirm:true） |
+| POST | `/bnnbot/content/restore` | 从归档恢复 |
+| GET | `/bnnbot/logs/list` `/bnnbot/logs/read` | 日志查看 |
+| POST | `/bnnbot/selftest` | 运行期自测 |
+
+写操作全部记审计（`logs/admin-audit.jsonl`）。

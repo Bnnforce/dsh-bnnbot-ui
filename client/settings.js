@@ -617,12 +617,221 @@ window.__ModuleLoader__.load({
       );
     }
 
+
+    // ── 三级信息架构 ──
+    const CATS = [
+      { id: 'memory', label: '记忆', desc: '她记得的人和事', sets: [['memory', '群记忆'], ['people', '群友小传'], ['taste', '人生清单'], ['slang', '黑话本']] },
+      { id: 'story', label: '群史', desc: '群里的日子', sets: [['chronicle', '群史'], ['diary', '日记'], ['history', '消息存档'], ['life', '生活流'], ['roam', '逛逛历史']] },
+      { id: 'people', label: '人物', desc: '成员、关系与玩笑', sets: [['members', '成员台账'], ['relationsScores', '关系分'], ['relationsPairing', '结缘'], ['birthday', '生日档'], ['mood', '情绪']] },
+      { id: 'play', label: '积分与玩法', desc: '钱和游戏', sets: [['points', '积分账本']] },
+      { id: 'system', label: '系统', desc: '任务、路径、诊断', sets: [] },
+    ];
+
+    const SYSTEM_SCREENS = [
+      ['overview', '概览与体检'],
+      ['tasks', '任务中心'],
+      ['paths', '路径管理'],
+      ['plugins', '插件'],
+      ['maintenance', '维护清理'],
+      ['logs', '日志'],
+      ['selftest', '自测'],
+    ];
+
+    function CatHome(props) {
+      return h('div', null,
+        h('div', { style: S.card }, h('b', null, '选一个分类'), h('div', { style: S.hint }, '一级 → 数据集 → 条目，最多三步。')),
+        CATS.map(function (c) {
+          return h('div', { key: c.id, style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { props.onOpen(c); } },
+            h('div', { style: S.row }, h('b', null, c.label), h('span', { style: S.hint }, c.desc)),
+          );
+        }),
+      );
+    }
+
+    function DataSetList(props) {
+      const c = props.cat;
+      if (!c.sets.length) return h('div', { style: S.card }, h('b', null, '系统'), h('div', { style: S.hint }, '进「管理」看任务/路径/诊断/日志。'));
+      return h('div', null,
+        c.sets.map(function (x) {
+          return h('div', { key: x[0], style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { props.onOpen(x[0], x[1]); } },
+            h('div', { style: S.row }, h('b', null, x[1]), h('span', { style: S.hint }, x[0])),
+          );
+        }),
+      );
+    }
+
+    function ContentBrowser(props) {
+      const [list, setList] = useState(null);
+      const [err, setErr] = useState('');
+      const [entry, setEntry] = useState(null);
+      const [text, setText] = useState('');
+      const [note, setNote] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [confirmDel, setConfirmDel] = useState(false);
+
+      const load = useCallback(function () {
+        setErr('');
+        setBusy(true);
+        api('/content/list?kind=' + encodeURIComponent(props.kind))
+          .then(function (r) { setList(r); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setBusy(false); });
+      }, [props.kind]);
+
+      useEffect(function () { load(); }, [load]);
+
+      const open = function (key) {
+        setNote('');
+        setErr('');
+        api('/content/read?kind=' + encodeURIComponent(props.kind) + '&key=' + encodeURIComponent(key))
+          .then(function (r) { setEntry({ key: key, writable: r.writable }); setText(r.text || ''); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); });
+      };
+
+      const save = function () {
+        setBusy(true); setNote(''); setErr('');
+        apiPost('/content/write', { kind: props.kind, key: entry.key, text: text })
+          .then(function () { setNote('已保存（旧内容在 archive/bak）'); return load(); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setBusy(false); });
+      };
+
+      const del = function () {
+        if (!confirmDel) { setConfirmDel(true); setNote('再点一次确认删除（会移进归档，可恢复）'); return; }
+        setBusy(true); setConfirmDel(false);
+        apiPost('/content/remove', { kind: props.kind, key: entry.key, confirm: true })
+          .then(function () { setEntry(null); setNote('已删除，可在归档恢复'); return load(); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setBusy(false); });
+      };
+
+      if (entry) {
+        return h('div', null,
+          h('div', { style: S.card },
+            h('div', { style: S.row },
+              h('b', null, props.label + ' › ' + entry.key),
+              h('button', { style: S.btn, onClick: function () { setEntry(null); setConfirmDel(false); setNote(''); } }, '返回'),
+            ),
+            err ? h('div', { style: S.err }, err) : null,
+            note ? h('div', { style: S.ok }, note) : null,
+          ),
+          h('div', { style: S.card },
+            h('textarea', {
+              style: Object.assign({}, S.input, { width: '100%', minHeight: 260, fontFamily: 'monospace', fontSize: 12, boxSizing: 'border-box' }),
+              value: text,
+              onChange: function (e) { setText(e.target.value); },
+            }),
+          ),
+          h('div', { style: S.row },
+            h('button', { style: S.btn, onClick: save }, busy ? '保存中…' : '保存'),
+            entry.writable ? h('button', { style: S.btnDanger, onClick: del }, confirmDel ? '确认删除' : '删除') : h('span', { style: S.hint }, '系统生成，只读'),
+          ),
+        );
+      }
+
+      return h('div', null,
+        h('div', { style: S.card },
+          h('div', { style: S.row },
+            h('b', null, props.label),
+            h('button', { style: S.btn, onClick: load }, '刷新'),
+          ),
+          h('div', { style: S.hint }, '数据集 ' + props.kind + (list && list.writable ? ' · 可编辑' : ' · 只读')),
+          err ? h('div', { style: S.err }, err) : null,
+          note ? h('div', { style: S.ok }, note) : null,
+        ),
+        !list ? h('div', { style: S.hint }, '加载中…') : null,
+        list && list.entries.length === 0 ? h('div', { style: S.hint }, '这个数据集还是空的') : null,
+        (list ? list.entries : []).map(function (e) {
+          return h('div', { key: e.key, style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { open(e.key); } },
+            h('div', { style: S.row }, h('b', null, e.key), h('span', { style: S.hint }, Math.round(e.bytes / 1024) + ' KB · ' + new Date(e.updatedAt).toLocaleString())),
+          );
+        }),
+      );
+    }
+    
+
+    function LogsView() {
+      const [list, setList] = useState(null);
+      const [pick, setPick] = useState(null);
+      const [text, setText] = useState('');
+      const [err, setErr] = useState('');
+
+      const load = useCallback(function () {
+        setErr('');
+        api('/logs/list')
+          .then(function (r) { setList(r); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); });
+      }, []);
+      useEffect(function () { load(); }, [load]);
+
+      const open = function (name) {
+        setErr('');
+        api('/logs/read?name=' + encodeURIComponent(name) + '&lines=200')
+          .then(function (r) { setPick(name); setText(r.text || ''); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); });
+      };
+
+      if (pick) {
+        return h('div', null,
+          h('div', { style: S.card },
+            h('div', { style: S.row }, h('b', null, pick), h('button', { style: S.btn, onClick: function () { setPick(null); } }, '返回')),
+          ),
+          err ? h('div', { style: S.err }, err) : null,
+          h('pre', { style: Object.assign({}, S.card, { whiteSpace: 'pre-wrap', fontSize: 11, overflowX: 'auto' }) }, text),
+        );
+      }
+      return h('div', null,
+        h('div', { style: S.card },
+          h('div', { style: S.row }, h('b', null, '日志'), h('button', { style: S.btn, onClick: load }, '刷新')),
+          h('div', { style: S.hint }, '尾部最多 200 行；只读。'),
+          err ? h('div', { style: S.err }, err) : null,
+        ),
+        !list ? h('div', { style: S.hint }, '加载中…') : null,
+        (list ? list.items : []).map(function (x) {
+          return h('div', { key: x.name, style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { open(x.name); } },
+            h('div', { style: S.row }, h('b', null, x.name), h('span', { style: S.hint }, Math.round(x.bytes / 1024) + ' KB · ' + new Date(x.updatedAt).toLocaleString())),
+          );
+        }),
+      );
+    }
+
+    function SelftestView() {
+      const [res, setRes] = useState(null);
+      const [err, setErr] = useState('');
+      const [busy, setBusy] = useState(false);
+      const run = function () {
+        setBusy(true); setErr('');
+        apiPost('/selftest')
+          .then(function (r) { setRes(r); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setBusy(false); });
+      };
+      return h('div', null,
+        h('div', { style: S.card },
+          h('div', { style: S.row }, h('b', null, '功能自测'), h('button', { style: S.btn, onClick: run }, busy ? '运行中…' : '运行自测')),
+          h('div', { style: S.hint }, '会真的读一条数据、写探测、写一条审计。'),
+          err ? h('div', { style: S.err }, err) : null,
+          res ? h('div', { style: res.ok ? S.ok : S.err }, res.ok ? '全部通过' : '有失败项') : null,
+        ),
+        (res ? res.items : []).map(function (x) {
+          return h('div', { key: x.id, style: S.row },
+            h('span', { style: x.ok ? S.ok : S.err }, x.ok ? '✓' : '✗'),
+            h('span', null, x.label),
+            h('span', { style: S.hint }, x.detail || ''),
+          );
+        }),
+      );
+    }
+    
     function Section() {
-      const [tab, setTab] = useState('overview');
       const [data, setData] = useState(null);
       const [paths, setPaths] = useState(null);
       const [err, setErr] = useState('');
       const [loading, setLoading] = useState(true);
+      const [cat, setCat] = useState(null);
+      const [setId, setSetId] = useState(null);
+      const [setLabel, setSetLabel] = useState('');
+      const [sys, setSys] = useState(null);
 
       const load = useCallback(function () {
         setLoading(true);
@@ -635,29 +844,62 @@ window.__ModuleLoader__.load({
 
       useEffect(function () { load(); }, [load]);
 
-      const tabs = [['overview', '概览'], ['tasks', '任务中心'], ['kinds', '用户数据'], ['paths', '路径管理'], ['plugins', '插件'], ['maintenance', '维护']];
+      const catObj = cat ? CATS.filter(function (c) { return c.id === cat; })[0] : null;
+
+      const back = function () {
+        if (setId) { setSetId(null); setSetLabel(''); return; }
+        if (sys) { setSys(null); return; }
+        if (cat) { setCat(null); return; }
+      };
+
+      const crumbs = ['Bnn 机器人'];
+      if (catObj) crumbs.push(catObj.label);
+      else if (cat === 'system') crumbs.push('系统');
+      if (sys) crumbs.push((SYSTEM_SCREENS.filter(function (x) { return x[0] === sys; })[0] || ['', sys])[1]);
+      if (setId) crumbs.push(setLabel || setId);
+
+      let body = null;
+      if (!cat) {
+        body = h(CatHome, {
+          onOpen: function (c) {
+            setCat(c.id);
+            setSys(null);
+            setSetId(null);
+          },
+        });
+      } else if (cat === 'system') {
+        body = sys
+          ? (sys === 'overview' ? h('div', null, h(Overview, { data: data }), h(Health, null))
+            : sys === 'tasks' ? h(Tasks, null)
+              : sys === 'paths' ? h('div', null, h(Paths, { data: paths }), h(RegistryPaths, null))
+                : sys === 'plugins' ? h(Plugins, null)
+                  : sys === 'maintenance' ? h(Maintenance, null)
+                    : sys === 'logs' ? h(LogsView, null)
+                      : h(SelftestView, null))
+          : h('div', null,
+            SYSTEM_SCREENS.map(function (x) {
+              return h('div', { key: x[0], style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { setSys(x[0]); } },
+                h('div', { style: S.row }, h('b', null, x[1])),
+              );
+            }),
+          );
+      } else if (!setId) {
+        body = h(DataSetList, {
+          cat: catObj,
+          onOpen: function (id, label) { setSetId(id); setSetLabel(label); },
+        });
+      } else {
+        body = h(ContentBrowser, { kind: setId, label: setLabel });
+      }
 
       return h('div', { style: S.wrap },
-        h('div', { style: S.tabs },
-          tabs.map(function (t) {
-            return h('button', {
-              key: t[0],
-              style: tab === t[0] ? S.tabOn : S.tab,
-              onClick: function () { setTab(t[0]); },
-            }, t[1]);
-          }),
-          h('button', { style: S.btn, onClick: load }, '刷新'),
+        h('div', { style: S.row },
+          cat ? h('button', { style: S.btn, onClick: back }, '‹ 返回') : h('button', { style: S.btn, onClick: load }, '刷新'),
+          h('span', { style: S.hint }, crumbs.join(' › ')),
         ),
         loading && h('div', { style: S.hint }, '加载中…'),
         err && h('div', { style: S.err }, '加载失败：' + err),
-        !loading && !err && (
-          tab === 'overview' ? h('div', null, h(Overview, { data: data }), h(Health, null))
-            : tab === 'tasks' ? h(Tasks, null)
-              : tab === 'kinds' ? h(Kinds, { data: data })
-                : tab === 'paths' ? h('div', null, h(Paths, { data: paths }), h(RegistryPaths, null))
-                  : tab === 'plugins' ? h(Plugins, null)
-                    : h(Maintenance, null)
-        ),
+        !loading && !err && body,
       );
     }
 
