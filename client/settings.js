@@ -694,12 +694,32 @@ window.__ModuleLoader__.load({
     }
 
     // ── 三级信息架构 ──
-    const CATS = [
-      { id: 'memory', label: '记忆', desc: '她记得的人和事', sets: [['memory', '群记忆'], ['people', '群友小传'], ['taste', '人生清单'], ['slang', '黑话本']] },
-      { id: 'story', label: '群史', desc: '群里的日子', sets: [['chronicle', '群史'], ['diary', '日记'], ['history', '消息存档'], ['life', '生活流'], ['roam', '逛逛历史']] },
-      { id: 'people', label: '人物', desc: '成员、关系与玩笑', sets: [['members', '成员台账'], ['relationsScores', '关系分'], ['relationsPairing', '结缘'], ['birthday', '生日档'], ['mood', '情绪']] },
-      { id: 'play', label: '积分与玩法', desc: '钱和游戏', sets: [['points', '积分账本']] },
-      { id: 'system', label: '系统', desc: '任务、路径、诊断', sets: [] },
+    // 回落用（业务插件不在时）：结构与 /modules 返回一致
+    const FALLBACK_CATS = [
+      { id: 'memory', label: '记忆', desc: '她记得的人和事', icon: '🧠', modules: [
+        { id: 'memory', label: '群记忆', icon: '🧠', kind: 'memory' },
+        { id: 'people', label: '群友小传', icon: '👤', kind: 'people' },
+        { id: 'taste', label: '人生清单', icon: '🎵', kind: 'taste' },
+        { id: 'slang', label: '黑话本', icon: '💬', kind: 'slang' },
+      ] },
+      { id: 'story', label: '群史', desc: '群里的日子', icon: '📜', modules: [
+        { id: 'chronicle', label: '群史', icon: '📜', kind: 'chronicle' },
+        { id: 'diary', label: '日记', icon: '📔', kind: 'diary' },
+        { id: 'history', label: '消息存档', icon: '🗂', kind: 'history' },
+        { id: 'life', label: '生活流', icon: '☀️', kind: 'life' },
+        { id: 'roam', label: '逛逛历史', icon: '🌐', kind: 'roam' },
+      ] },
+      { id: 'people', label: '人物', desc: '成员、关系与玩笑', icon: '👥', modules: [
+        { id: 'members', label: '成员台账', icon: '👥', kind: 'members' },
+        { id: 'relationsScores', label: '关系分', icon: '💞', kind: 'relationsScores' },
+        { id: 'relationsPairing', label: '结缘', icon: '🎲', kind: 'relationsPairing' },
+        { id: 'birthday', label: '生日档', icon: '🎂', kind: 'birthday' },
+        { id: 'mood', label: '情绪', icon: '🌡', kind: 'mood' },
+      ] },
+      { id: 'play', label: '积分与玩法', desc: '钱和游戏', icon: '🎮', modules: [
+        { id: 'points', label: '积分账本', icon: '💰', kind: 'points' },
+      ] },
+      { id: 'system', label: '系统', desc: '任务、路径、诊断', icon: '⚙️', modules: [] },
     ];
 
     const SYSTEM_SCREENS = [
@@ -812,11 +832,12 @@ window.__ModuleLoader__.load({
     }
 
     function CatHome(props) {
+      const cats = props.cats && props.cats.length ? props.cats : FALLBACK_CATS;
       return h('div', null,
         h(HomeStatus, { onJump: props.onJump }),
         h('div', { style: Object.assign({}, S.hint, { margin: '2px 2px 10px' }) }, '内容入口'),
         h('div', { style: S.grid },
-          CATS.map(function (c) {
+          cats.map(function (c) {
             return h('div', { key: c.id, style: S.gridCard, onClick: function () { props.onOpen(c); } },
               h('div', { style: S.catIcon }, CAT_ICON[c.id] || '·'),
               h('div', null,
@@ -840,18 +861,19 @@ window.__ModuleLoader__.load({
 
     function DataSetList(props) {
       const cat = props.cat;
-      if (!cat || !cat.sets.length) return h(EmptyState, { text: '这个分类没有子项' });
+      const list = (cat && cat.modules) || [];
+      if (!cat || !list.length) return h(EmptyState, { text: '这个分类没有子项' });
       return h('div', null,
         h('div', { style: S.card },
           h('b', null, cat.label),
-          h('div', { style: S.hint }, '选一个数据集（共 ' + cat.sets.length + ' 个）'),
+          h('div', { style: S.hint }, '选一个数据集（共 ' + list.length + ' 个）'),
         ),
-        cat.sets.map(function (x) {
-          return h('div', { key: x[0], style: S.listRow, onClick: function () { props.onOpen(x[0], x[1]); } },
-            h('div', { style: { fontSize: 20, width: 26, textAlign: 'center', flexShrink: 0 } }, KIND_ICON[x[0]] || '·'),
+        list.map(function (m) {
+          return h('div', { key: m.id, style: S.listRow, onClick: function () { props.onOpen(m.kind || m.id, m.label); } },
+            h('div', { style: { fontSize: 20, width: 26, textAlign: 'center', flexShrink: 0 } }, m.icon || KIND_ICON[m.kind] || '·'),
             h('div', { style: { flex: 1, minWidth: 0 } },
-              h('div', { style: S.listTitle }, x[1]),
-              h('div', { style: S.listSub }, x[0]),
+              h('div', { style: S.listTitle }, m.label),
+              h('div', { style: S.listSub }, m.desc || m.kind || m.id),
             ),
             h('div', { style: S.arrow }, ICON_RIGHT),
           );
@@ -1266,6 +1288,7 @@ window.__ModuleLoader__.load({
     function Section() {
       const [data, setData] = useState(null);
       const [paths, setPaths] = useState(null);
+      const [cats, setCats] = useState(null);
       const [err, setErr] = useState('');
       const [loading, setLoading] = useState(true);
       const [cat, setCat] = useState(null);
@@ -1276,15 +1299,20 @@ window.__ModuleLoader__.load({
       const load = useCallback(function () {
         setLoading(true);
         setErr('');
-        Promise.all([api('/data/list'), api('/paths/list')])
-          .then(function (r) { setData(r[0]); setPaths(r[1]); })
+        Promise.all([api('/data/list'), api('/paths/list'), api('/modules')])
+          .then(function (r) {
+            setData(r[0]);
+            setPaths(r[1]);
+            setCats(r[2] && r[2].categories ? r[2].categories : null);
+          })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
           .then(function () { setLoading(false); });
       }, []);
 
       useEffect(function () { load(); }, [load]);
 
-      const catObj = cat ? CATS.filter(function (c) { return c.id === cat; })[0] : null;
+      const catList = cats && cats.length ? cats : FALLBACK_CATS;
+      const catObj = cat ? catList.filter(function (c) { return c.id === cat; })[0] : null;
 
       const back = function () {
         if (setId) { setSetId(null); setSetLabel(''); return; }
@@ -1306,6 +1334,7 @@ window.__ModuleLoader__.load({
       let body = null;
       if (!cat) {
         body = h(CatHome, {
+          cats: catList,
           onJump: function (target) { setCat('system'); setSys(target); },
           onOpen: function (c) {
             setCat(c.id);
