@@ -16,7 +16,9 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const h = React.createElement;
-    const { useState, useEffect, useCallback } = React;
+    // ⚠️ 这里必须与下方实际用到的 hook 一致。少解构一个（曾漏 useRef）
+    //    ⇒ Section 渲染时 ReferenceError ⇒ 整个设置页只剩 DSH 自己的外壳（空白）。
+    const { useState, useEffect, useCallback, useRef } = React;
 
     const BASE = '/bnnbot';
     const TOKEN_GLOBAL = '__DSH_BNNBOT_TOKEN__';
@@ -1693,6 +1695,7 @@ window.__ModuleLoader__.load({
         };
       });
 
+      /* bnnbot-section-guard */
       let body = null;
       if (!nav) {
         body = h(CatHome, {

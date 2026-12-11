@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 0.14.3 — 2026-12-11
+
+### 修：面板整页空白（真因）
+
+顶部只解构了 `useState / useEffect / useCallback`，但 Section 里用了 `useRef`。
+render 时 `useRef is not defined` ⇒ React 卸载整个 section ⇒
+设置页只剩 DSH 自己的外壳（看起来就是「好干净啊」）。
+
+修法：`const { useState, useEffect, useCallback, useRef } = React;`
+
+**防退化**：新增 `scripts/check-client-hooks.mjs`，扫描 client 里用到的所有
+`useXxx(` 调用，与顶部解构比对，缺一个就失败（退出码 1）。
+
+> 这也是 0.14.1 / 0.14.2 两次「修了但还空白」的真正原因 ——
+> 之前改的容错和返回逻辑都没机会执行。
+
 ## 0.14.2 — 2026-12-11
 
 ### 修：返回路径 / 滚动位置 / 未知数据类别
