@@ -404,8 +404,9 @@ window.__ModuleLoader__.load({
     function Tasks() {
       const [state, setState] = useState({ tasks: [], started: null });
       const [err, setErr] = useState('');
-      const [note, setNote] = useState('');
+      const [note, setNote] = useState({ id: '', text: '' });
       const [busy, setBusy] = useState(false);
+      const [busyId, setBusyId] = useState('');
       const [hist, setHist] = useState({});
       const [every, setEvery] = useState({});
       const [openGroups, setOpenGroups] = useState({ '生成类': true, '维护类': true, '其他': true, '扩展包任务': true });
@@ -419,16 +420,17 @@ window.__ModuleLoader__.load({
           .then(function () { setBusy(false); });
       }, []);
 
-      const post = useCallback(function (body, okText) {
-        setNote('');
+      const post = useCallback(function (body, okText, taskId) {
+        setNote({ id: '', text: '' });
         setBusy(true);
+        setBusyId(taskId || '');
         apiPost('/tasks', body)
           .then(function () {
-            setNote(okText || '完成');
+            setNote({ id: taskId || '', text: okText || '完成' });
             return load();
           })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
-          .then(function () { setBusy(false); });
+          .then(function () { setBusy(false); setBusyId(''); });
       }, [load]);
 
       const showHistory = useCallback(function (id) {
@@ -458,8 +460,8 @@ window.__ModuleLoader__.load({
           h('div', { style: S.listSub }, '插件任务 ' + tasks.length + ' 个' + (external.length ? ' · 扩展包任务 ' + external.length + ' 个（只读）' : '')),
           h('div', { style: S.hint }, '插件内部调度，不依赖 qqbot。停止只影响定时执行，不影响手动「立即执行」。'),
           err ? h('div', { style: S.err }, err) : null,
-          note ? h('div', { style: S.ok }, note) : null,
-          busy ? h('div', { style: S.hint }, '处理中…') : null,
+          note.id === '' && note.text ? h('div', { style: S.ok }, note.text) : null,
+          busy && !busyId ? h('div', { style: S.hint }, '处理中…') : null,
         ),
         (function () {
           const renderTask = function (t) {
@@ -474,18 +476,20 @@ window.__ModuleLoader__.load({
               h('div', { style: S.listSub },
                 (t.lastRunAt ? '上次：' + new Date(t.lastRunAt).toLocaleString() + '（' + (t.lastResult || '-') + '）' : '还没跑过')
                 + (t.lastDetail ? ' · ' + t.lastDetail : '')),
+              busyId === t.id ? h('div', { style: Object.assign({}, S.hint, { marginTop: 6 }) }, '执行中…')
+                : (note.id === t.id && note.text ? h('div', { style: Object.assign({}, S.ok, { marginTop: 6 }) }, note.text) : null),
               h('div', { style: Object.assign({}, S.row, { marginTop: 8 }) },
                 h('span', { style: S.hint }, '周期（分钟）'),
                 h('input', {
                   style: Object.assign({}, S.input, { flex: 1, width: 'auto' }), value: val,
                   onChange: function (e) { const v = e.target.value; setEvery(function (p) { const n = Object.assign({}, p); n[t.id] = v; return n; }); },
                 }),
-                h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, every_ms: Math.round(Number(val) * 60000) }, '周期已更新'); } }, '保存'),
+                h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, every_ms: Math.round(Number(val) * 60000) }, '周期已更新', t.id); } }, '保存'),
               ),
               h('div', { style: Object.assign({}, S.row, { marginTop: 8 }) },
-                h('button', { style: S.btn, onClick: function () { post({ action: 'run', id: t.id }, '已执行 ' + t.label); } }, '立即执行'),
+                h('button', { style: S.btn, onClick: function () { post({ action: 'run', id: t.id }, '已执行 ' + t.label, t.id); } }, '立即执行'),
                 h('button', { style: S.btn, onClick: function () { showHistory(t.id); } }, '历史'),
-                h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, enabled: !t.enabled }, t.enabled ? '已停用' : '已启用'); } }, t.enabled ? '停用' : '启用'),
+                h('button', { style: S.btn, onClick: function () { post({ action: 'configure', id: t.id, enabled: !t.enabled }, t.enabled ? '已停用' : '已启用', t.id); } }, t.enabled ? '停用' : '启用'),
               ),
               rows.length ? h('div', { style: Object.assign({}, S.card, { marginTop: 8 }) },
                 rows.map(function (x, i) {
@@ -527,13 +531,14 @@ window.__ModuleLoader__.load({
                             style: S.btn,
                             onClick: function () {
                               apiPost('/tasks', { action: 'external-toggle', id: x.id, enabled: !x.enabled })
-                                .then(function () { setNote((x.enabled ? '已停用 ' : '已启用 ') + (x.run || x.id) + '（下次调度生效）'); return load(); })
+                                .then(function () { setNote({ id: x.id, text: (x.enabled ? '已停用 ' : '已启用 ') + (x.run || x.id) + '（下次调度生效）' }); return load(); })
                                 .catch(function (e) { setErr(String(e && e.message ? e.message : e)); });
                             },
                           }, x.enabled ? '停用' : '启用'),
                         ),
                         h('div', { style: S.listSub }, x.id + ' · 周期 ' + Math.round(x.everyMs / 60000) + ' 分钟'),
                         x.note ? h('div', { style: S.listSub }, x.note) : null,
+                        note.id === x.id && note.text ? h('div', { style: Object.assign({}, S.ok, { marginTop: 6 }) }, note.text) : null,
                       );
                     })
                   : null,
