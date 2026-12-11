@@ -722,6 +722,31 @@ window.__ModuleLoader__.load({
       { id: 'system', label: '系统', desc: '任务、路径、诊断', icon: '⚙️', modules: [] },
     ];
 
+    // ── 五大类（2026-12-11 主人定：数据类不再分散）──
+    const NAV5 = [
+      { id: 'data', label: 'Bot 数据', icon: '📦', desc: '所有数据类：记忆 / 群史 / 人物 / 积分' },
+      { id: 'modules', label: '扩展模块', icon: '🧩', desc: '内置模块 / 官方玩法 / 外部模块 / 插件' },
+      { id: 'config', label: 'Bot 配置', icon: '⚙️', desc: '路径与运行参数' },
+      { id: 'status', label: '总状态', icon: '📊', desc: '运行概览与体检' },
+      { id: 'maint', label: '系统维护', icon: '🔧', desc: '任务 / 日志 / 自检 / 清理' },
+    ];
+
+    /** 页内二级 Tab。 */
+    function Tabs(props) {
+      const items = props.items || [];
+      const cur = props.value;
+      return h('div', { style: S.tabs },
+        items.map(function (it) {
+          const on = it[0] === cur;
+          return h('button', {
+            key: it[0],
+            style: Object.assign({}, S.btn, on ? { background: 'var(--dsh-accent, #4a7dcf)', color: '#fff', borderColor: 'transparent' } : null),
+            onClick: function () { props.onChange(it[0]); },
+          }, it[1]);
+        }),
+      );
+    }
+
     const SYSTEM_SCREENS = [
       ['overview', '概览与体检'],
       ['tasks', '任务中心'],
@@ -829,6 +854,143 @@ window.__ModuleLoader__.load({
             h('div', { style: S.listSub }, c.sub),
           );
         }),
+      );
+    }
+
+    // ── 五大类首页 ──
+    // ── 3. Bot 配置：路径 + 运行参数 ──
+    function BotConfigView(props) {
+      const [tab, setTab] = useState('paths');
+      return h('div', null,
+        h(Tabs, { value: tab, onChange: setTab, items: [['paths', '路径'], ['runtime', '运行参数']] }),
+        tab === 'paths'
+          ? h('div', null, h(Paths, { data: props.paths }), h(RegistryPaths, null))
+          : h(RuntimeConfig, { info: props.pathInfo, managed: props.managed }),
+      );
+    }
+
+    /** 运行参数只读展示（改配置走 DSH 设置，面板不做写入口）。 */
+    function RuntimeConfig(props) {
+      const pi = props.info || {};
+      const mi = props.managed || {};
+      const rows = [
+        ['数据根', pi.root],
+        ['工作区', pi.workspace],
+        ['Bot 目录', pi.bot],
+        ['读优先', pi.readPrefer === 'legacy' ? '旧路径' : '新路径'],
+        ['模块系统', mi.modulesEnabled ? '已开启' : '未开启'],
+        ['外部模块目录', mi.root],
+        ['数据注册表', pi.registry],
+        ['快照', pi.snapshot],
+      ];
+      return h('div', { style: S.card },
+        rows.map(function (r, i) {
+          return h('div', { key: i, style: { marginBottom: 10 } },
+            h('div', { style: Object.assign({}, S.hint, { marginBottom: 2 }) }, r[0]),
+            h('div', { style: S.mono }, String(r[1] === undefined || r[1] === null || r[1] === '' ? '—' : r[1])),
+          );
+        }),
+        h('div', { style: Object.assign({}, S.hint, { marginTop: 8 }) }, '改配置请到 DSH 设置；这里只读，避免两处写冲突。'),
+      );
+    }
+
+    // ── 4. 总状态 ──
+    function BotStatusView(props) {
+      return h('div', null,
+        h(HomeStatus, { onJump: function () {} }),
+        h(Overview, { data: props.data }),
+        h(Health, null),
+      );
+    }
+
+    // ── 5. 系统维护 ──
+    function BotMaintView() {
+      const [tab, setTab] = useState('tasks');
+      return h('div', null,
+        h(Tabs, {
+          value: tab, onChange: setTab,
+          items: [['tasks', '任务'], ['logs', '日志'], ['test', '自检'], ['clean', '数据清理'], ['plugins', '插件']],
+        }),
+        tab === 'tasks' ? h(Tasks, null)
+          : tab === 'logs' ? h(LogsView, null)
+            : tab === 'test' ? h(SelftestView, null)
+              : tab === 'clean' ? h(Maintenance, null)
+                : h(Plugins, null),
+      );
+    }
+
+    // ── 2. 扩展模块 ──
+    function BotModulesView() {
+      const [tab, setTab] = useState('manage');
+      return h('div', null,
+        h(Tabs, { value: tab, onChange: setTab, items: [['manage', '模块'], ['plugins', '插件更新']] }),
+        tab === 'manage' ? h(ModulesView, null) : h(Plugins, null),
+      );
+    }
+
+    function NavHome(props) {
+      return h('div', null,
+        (props.nav || []).map(function (n) {
+          return h('div', {
+            key: n.id,
+            style: Object.assign({}, S.card, { cursor: 'pointer' }),
+            onClick: function () { props.onOpen(n.id); },
+          },
+            h('div', { style: S.row },
+              h('span', { style: { fontSize: 20, marginRight: 10 } }, n.icon),
+              h('b', { style: { flex: 1, minWidth: 0 } }, n.label),
+            ),
+            h('div', { style: Object.assign({}, S.listSub, { marginTop: 6 }) }, n.desc),
+          );
+        }),
+      );
+    }
+
+    // ── 1. Bot 数据：所有数据类平铺（按类别分组，但只有这一层入口）──
+    function BotDataView(props) {
+      const [q, setQ] = useState('');
+      const cats = props.categories || [];
+      const all = [];
+      cats.forEach(function (c) {
+        (c.modules || []).forEach(function (m) { all.push(Object.assign({ catLabel: c.label, catIcon: c.icon }, m)); });
+      });
+      const kw = q.trim().toLowerCase();
+      const shown = kw ? all.filter(function (m) { return (m.label + ' ' + m.id + ' ' + (m.desc || '')).toLowerCase().includes(kw); }) : all;
+
+      const byCat = {};
+      shown.forEach(function (m) { (byCat[m.catLabel] = byCat[m.catLabel] || []).push(m); });
+
+      return h('div', null,
+        h('div', { style: S.card },
+          h('input', {
+            style: S.input,
+            placeholder: '搜数据类（' + all.length + ' 个）',
+            value: q,
+            onInput: function (e) { setQ(e.target.value); },
+          }),
+        ),
+        Object.keys(byCat).map(function (label) {
+          const list = byCat[label];
+          return h('div', { key: label },
+            h('div', { style: Object.assign({}, S.hint, { margin: '14px 2px 6px', fontWeight: 600 }) },
+              (list[0] && list[0].catIcon ? list[0].catIcon + ' ' : '') + label + ' · ' + list.length),
+            list.map(function (m) {
+              return h('div', {
+                key: m.id,
+                style: Object.assign({}, S.card, { cursor: 'pointer' }),
+                onClick: function () { props.onOpen(m.kind, m.label); },
+              },
+                h('div', { style: S.row },
+                  h('span', { style: { marginRight: 8 } }, m.icon || '•'),
+                  h('b', { style: { flex: 1, minWidth: 0 } }, m.label),
+                  m.kind ? h('span', { style: S.listSub }, m.kind) : null,
+                ),
+                m.desc ? h('div', { style: Object.assign({}, S.hint, { marginTop: 4 }) }, m.desc) : null,
+              );
+            }),
+          );
+        }),
+        shown.length === 0 ? h(EmptyState, { text: '没有匹配的数据类' }) : null,
       );
     }
 
@@ -1423,19 +1585,22 @@ window.__ModuleLoader__.load({
       const [cats, setCats] = useState(null);
       const [err, setErr] = useState('');
       const [loading, setLoading] = useState(true);
-      const [cat, setCat] = useState(null);
       const [setId, setSetId] = useState(null);
       const [setLabel, setSetLabel] = useState('');
-      const [sys, setSys] = useState(null);
+      const [nav, setNav] = useState(null);
+      const [pathInfo, setPathInfo] = useState(null);
+      const [managed, setManaged] = useState(null);
 
       const load = useCallback(function () {
         setLoading(true);
         setErr('');
-        Promise.all([api('/data/list'), api('/paths/list'), api('/modules')])
+        Promise.all([api('/data/list'), api('/paths/list'), api('/modules'), api('/paths/info'), api('/modules/managed')])
           .then(function (r) {
             setData(r[0]);
             setPaths(r[1]);
             setCats(r[2] && r[2].categories ? r[2].categories : null);
+            setPathInfo(r[3] || null);
+            setManaged(r[4] || null);
           })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
           .then(function () { setLoading(false); });
@@ -1444,63 +1609,36 @@ window.__ModuleLoader__.load({
       useEffect(function () { load(); }, [load]);
 
       const catList = cats && cats.length ? cats : FALLBACK_CATS;
-      const catObj = cat ? catList.filter(function (c) { return c.id === cat; })[0] : null;
+      const navItem = nav ? (NAV5.filter(function (n) { return n.id === nav; })[0] || null) : null;
 
       const back = function () {
         if (setId) { setSetId(null); setSetLabel(''); return; }
-        if (sys) { setSys(null); return; }
-        if (cat) { setCat(null); return; }
+        if (nav) { setNav(null); return; }
       };
 
       const jumpTo = function (i) {
-        if (i === 0) { setCat(null); setSys(null); setSetId(null); setSetLabel(''); return; }
-        if (cat === 'system') { if (i === 1) setSys(null); return; }
+        if (i === 0) { setNav(null); setSetId(null); setSetLabel(''); return; }
         if (i === 1) { setSetId(null); setSetLabel(''); }
       };
       const crumbs = ['Bnn 机器人'];
-      if (catObj) crumbs.push(catObj.label);
-      else if (cat === 'system') crumbs.push('系统');
-      if (sys) crumbs.push((SYSTEM_SCREENS.filter(function (x) { return x[0] === sys; })[0] || ['', sys])[1]);
+      if (navItem) crumbs.push(navItem.label);
       if (setId) crumbs.push(setLabel || setId);
 
       let body = null;
-      if (!cat) {
-        body = h(CatHome, {
-          cats: catList,
-          onJump: function (target) { setCat('system'); setSys(target); },
-          onOpen: function (c) {
-            setCat(c.id);
-            setSys(null);
-            setSetId(null);
-          },
-        });
-      } else if (cat === 'system') {
-        body = sys
-          ? (sys === 'overview' ? h('div', null,
-              h(HomeStatus, { onJump: function (target) { setSys(target); } }),
-              h(Overview, { data: data }),
-              h(Health, null))
-            : sys === 'tasks' ? h(Tasks, null)
-              : sys === 'paths' ? h('div', null, h(Paths, { data: paths }), h(RegistryPaths, null))
-                : sys === 'plugins' ? h(Plugins, null)
-                  : sys === 'modules' ? h(ModulesView, null)
-                  : sys === 'maintenance' ? h(Maintenance, null)
-                    : sys === 'logs' ? h(LogsView, null)
-                      : h(SelftestView, null))
-          : h('div', null,
-            SYSTEM_SCREENS.map(function (x) {
-              return h('div', { key: x[0], style: Object.assign({}, S.card, { cursor: 'pointer' }), onClick: function () { setSys(x[0]); } },
-                h('div', { style: S.row }, h('b', null, x[1])),
-              );
-            }),
-          );
-      } else if (!setId) {
-        body = h(DataSetList, {
-          cat: catObj,
-          onOpen: function (id, label) { setSetId(id); setSetLabel(label); },
-        });
-      } else {
-        body = h(ContentBrowser, { kind: setId, label: setLabel });
+      if (!nav) {
+        body = h(NavHome, { nav: NAV5, onOpen: function (id) { setNav(id); setSetId(null); setSetLabel(''); } });
+      } else if (nav === 'data') {
+        body = setId
+          ? h(ContentBrowser, { kind: setId, label: setLabel })
+          : h(BotDataView, { categories: catList, onOpen: function (kind, label) { setSetId(kind); setSetLabel(label); } });
+      } else if (nav === 'modules') {
+        body = h(BotModulesView, null);
+      } else if (nav === 'config') {
+        body = h(BotConfigView, { paths: paths, pathInfo: pathInfo, managed: managed });
+      } else if (nav === 'status') {
+        body = h(BotStatusView, { data: data });
+      } else if (nav === 'maint') {
+        body = h(BotMaintView, null);
       }
 
       return h('div', { style: S.wrap },
