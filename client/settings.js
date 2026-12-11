@@ -408,7 +408,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [hist, setHist] = useState({});
       const [every, setEvery] = useState({});
-      const [openGroups, setOpenGroups] = useState({ '生成类': true });
+      const [openGroups, setOpenGroups] = useState({ '生成类': true, '维护类': true, '其他': true, '扩展包任务': true });
 
       const load = useCallback(function () {
         setErr('');
@@ -440,6 +440,7 @@ window.__ModuleLoader__.load({
       useEffect(function () { load(); }, [load]);
 
       const tasks = state.tasks || [];
+      const external = state.external || [];
       const started = state.started;
       const mOf = function (ms) { return Math.round(Number(ms) / 60000); };
 
@@ -454,6 +455,7 @@ window.__ModuleLoader__.load({
             }, started ? '全部停止' : '全部启动'),
             h('button', { style: S.btn, onClick: load }, '刷新'),
           ),
+          h('div', { style: S.listSub }, '插件任务 ' + tasks.length + ' 个' + (external.length ? ' · 扩展包任务 ' + external.length + ' 个（只读）' : '')),
           h('div', { style: S.hint }, '插件内部调度，不依赖 qqbot。停止只影响定时执行，不影响手动「立即执行」。'),
           err ? h('div', { style: S.err }, err) : null,
           note ? h('div', { style: S.ok }, note) : null,
@@ -503,7 +505,33 @@ window.__ModuleLoader__.load({
             ['维护类', tasks.filter(function (t) { return MAINT.indexOf(t.id) >= 0; })],
             ['其他', tasks.filter(function (t) { return GEN.indexOf(t.id) < 0 && MAINT.indexOf(t.id) < 0; })],
           ].filter(function (g) { return g[1].length > 0; });
-          return groups.map(function (g) {
+          const extGroup = external.length
+            ? h('div', { key: 'ext' },
+                h('div', {
+                  style: Object.assign({}, S.listRow, { paddingTop: 12 }),
+                  onClick: function () { setOpenGroups(function (p) { const n = Object.assign({}, p); n['扩展包任务'] = !(p['扩展包任务'] === true); return n; }); },
+                },
+                  h('div', { style: { flex: 1, minWidth: 0 } },
+                    h('div', { style: S.listTitle }, '扩展包任务'),
+                    h('div', { style: S.listSub }, external.length + ' 个 · 由 qqbot 任务中心调度，只读'),
+                  ),
+                  h('span', { style: Object.assign({}, S.hint, { paddingRight: 4 }) }, openGroups['扩展包任务'] === true ? '收起' : '展开'),
+                ),
+                openGroups['扩展包任务'] === true
+                  ? external.map(function (x) {
+                      return h('div', { key: x.id, style: Object.assign({}, S.card, { padding: '10px 12px' }) },
+                        h('div', { style: S.row },
+                          h('b', { style: { flex: 1, minWidth: 0 } }, x.run || x.id),
+                          h('span', { style: x.enabled ? S.ok : S.hint }, x.enabled ? '启用' : '停用'),
+                        ),
+                        h('div', { style: S.listSub }, x.id + ' · 周期 ' + Math.round(x.everyMs / 60000) + ' 分钟'),
+                        x.note ? h('div', { style: S.listSub }, x.note) : null,
+                      );
+                    })
+                  : null,
+              )
+            : null;
+          return [extGroup].concat(groups.map(function (g) {
             const open = openGroups[g[0]] === true;
             return h('div', { key: g[0] },
               h('div', {
@@ -518,7 +546,7 @@ window.__ModuleLoader__.load({
               ),
               open ? g[1].map(renderTask) : null,
             );
-          });
+          }));
         })(),
         tasks.length === 0 ? h('div', { style: S.hint }, '没有任务（业务插件未启用？）') : null,
       );
