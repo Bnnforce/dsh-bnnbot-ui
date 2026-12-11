@@ -938,38 +938,62 @@ window.__ModuleLoader__.load({
     function SelftestView() {
       const [res, setRes] = useState(null);
       const [err, setErr] = useState('');
-      const [busy, setBusy] = useState(false);
-      const run = function () {
-        setBusy(true); setErr('');
-        apiPost('/selftest')
+      const [busy, setBusy] = useState('');
+
+      const run = function (kind) {
+        setBusy(kind);
+        setErr('');
+        setRes(null);
+        const url = kind === 'regression' ? '/regression' : '/selftest';
+        apiPost(url)
           .then(function (r) { setRes(r); })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
-          .then(function () { setBusy(false); });
+          .then(function () { setBusy(''); });
       };
+
       const body = res && res.data ? res.data : null;
+      const groups = (body && body.groups) || null;
       const items = (body && body.items) || [];
+      const skipped = (body && body.skipped) || 0;
+
+      const renderItem = function (x) {
+        return h('div', { key: x.id, style: S.listRow },
+          h('span', { style: Object.assign({}, x.ok ? S.ok : S.err, { width: 18, flexShrink: 0 }) }, x.ok ? '✓' : '✗'),
+          h('div', { style: { flex: 1, minWidth: 0 } },
+            h('div', { style: S.listTitle }, x.label),
+            h('div', { style: S.listSub }, x.detail || ''),
+          ),
+        );
+      };
+
       return h('div', null,
         h('div', { style: S.card },
-          h('div', { style: S.row }, h('b', { style: { flex: 1 } }, '功能自测'), h('button', { style: S.btn, onClick: run }, busy ? '运行中…' : '运行自测')),
-          h('div', { style: S.hint }, '12 项：注册表/路径/可写/读数据/读写闭环/任务状态/调度器/事件桥/审计/日志/扩展包/管理桥。会真的做一遍操作。'),
-          err ? h('div', { style: S.err }, err) : null,
-          body ? h('div', { style: body.ok ? S.ok : S.err },
+          h('div', { style: S.row },
+            h('b', { style: { flex: 1, minWidth: 0 } }, '测试'),
+          ),
+          h('div', { style: S.listSub }, '快速自测 12 项；全量回归 = 自检 + 真实数据冒烟 + 读写闭环。都会真的做操作。'),
+          h('div', { style: Object.assign({}, S.row, { justifyContent: 'flex-start', gap: 10, marginTop: 12 }) },
+            h('button', { style: S.btn, onClick: function () { run('selftest'); } }, busy === 'selftest' ? '运行中…' : '快速自测'),
+            h('button', { style: S.btn, onClick: function () { run('regression'); } }, busy === 'regression' ? '运行中…' : '全量回归'),
+          ),
+          err ? h('div', { style: Object.assign({}, S.err, { marginTop: 10 }) }, err) : null,
+          body ? h('div', { style: Object.assign({}, body.ok ? S.ok : S.err, { marginTop: 10, fontSize: 13 }) },
             (body.ok ? '全部通过' : '有失败项') + ' · ' + body.passed + '/' + body.total
-            + (body.skipped ? '（' + body.skipped + ' 项临时跳过）' : ''),
+            + (skipped ? '（' + skipped + ' 项跳过）' : ''),
           ) : null,
+          body && body.groups === undefined ? h('div', { style: Object.assign({}, S.hint, { marginTop: 6 }) }, '提示：单元测试需要在仓库里跑（node test/run.mjs），面板跑运行期回归。') : null,
         ),
-        items.map(function (x) {
-          return h('div', { key: x.id, style: S.listRow },
-            h('span', { style: Object.assign({}, x.ok ? S.ok : S.err, { width: 18, flexShrink: 0 }) }, x.ok ? '✓' : '✗'),
-            h('div', { style: { flex: 1, minWidth: 0 } },
-              h('div', { style: S.listTitle }, x.label),
-              h('div', { style: S.listSub }, x.detail || ''),
-            ),
-          );
-        }),
+        groups
+          ? groups.map(function (g) {
+              return h('div', { key: g.name },
+                h('div', { style: Object.assign({}, S.hint, { margin: '10px 2px 4px', fontWeight: 600 }) }, g.name),
+                (g.items || []).map(renderItem),
+              );
+            })
+          : items.map(renderItem),
       );
     }
-    
+
     function RegistryPaths() {
       const [data, setData] = useState(null);
       const [err, setErr] = useState('');
