@@ -476,6 +476,29 @@ window.__ModuleLoader__.load({
 
       useEffect(function () { load(); }, [load]);
 
+      // 滚动位置：切视图前记下，回来时恢复（长列表返回不再跳顶）
+      useEffect(function () {
+        const el = scrollParentOf(rootRef.current);
+        const key = viewKey();
+        const want = scrollMem.current[key];
+        if (el && want != null) {
+          const raf = (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { return setTimeout(f, 16); });
+          raf(function () { el.scrollTop = want; });
+        }
+        return function () { if (el) scrollMem.current[key] = el.scrollTop; };
+      }, [nav, setId]);
+
+      // 返回：优先走浏览器历史（硬件返回键/手势也能逐级后退）
+      useEffect(function () {
+        const onPop = function () {
+          if (setId) { setSetId(null); setSetLabel(''); }
+          else if (nav) { setNav(null); }
+        };
+        window.addEventListener('popstate', onPop);
+        return function () { window.removeEventListener('popstate', onPop); };
+      }, [nav, setId]);
+
+
       const allTasks = state.tasks || [];
       const allExternal = state.external || [];
       const kwLower = String(kw || '').trim().toLowerCase();
@@ -1032,7 +1055,12 @@ window.__ModuleLoader__.load({
           h('div', { style: S.hint }, '选一个数据集（共 ' + list.length + ' 个）'),
         ),
         list.map(function (m) {
-          return h('div', { key: m.id, style: S.listRow, onClick: function () { props.onOpen(m.kind || m.id, m.label); } },
+          const openable = Boolean(m.kind);
+          return h('div', {
+            key: m.id,
+            style: Object.assign({}, S.listRow, openable ? { cursor: 'pointer' } : { opacity: 0.5 }),
+            onClick: openable ? function () { props.onOpen(m.kind, m.label); } : null,
+          },
             h('div', { style: { fontSize: 20, width: 26, textAlign: 'center', flexShrink: 0 } }, m.icon || KIND_ICON[m.kind] || '·'),
             h('div', { style: { flex: 1, minWidth: 0 } },
               h('div', { style: S.listTitle }, m.label),
@@ -1590,6 +1618,22 @@ window.__ModuleLoader__.load({
       const [nav, setNav] = useState(null);
       const [pathInfo, setPathInfo] = useState(null);
       const [managed, setManaged] = useState(null);
+      /** 每个视图的滚动位置（返回时恢复，不跳回顶部）。 */
+      const scrollMem = useRef({});
+      const rootRef = useRef(null);
+
+      /** 向上找真正的滚动容器（DSH 设置页的滚动层不是 window）。 */
+      const scrollParentOf = function (el) {
+        let p = el && el.parentElement;
+        while (p) {
+          const st = window.getComputedStyle(p);
+          if (/(auto|scroll|overlay)/.test(st.overflowY) && p.scrollHeight > p.clientHeight) return p;
+          p = p.parentElement;
+        }
+        return document.scrollingElement || document.documentElement;
+      };
+
+      const viewKey = function () { return (nav || 'home') + '|' + (setId || ''); };
 
       const load = useCallback(function () {
         setLoading(true);
@@ -1636,9 +1680,11 @@ window.__ModuleLoader__.load({
       if (setId) crumbs.push(setLabel || setId);
 
       // 首页用 CatHome（已验证可显示的渲染路径），数据全部收在「Bot 数据」这一个卡片下
+      // 只收真正的数据类（有 kind）。system/* 与 memoir 是功能入口，
+      // 放进「Bot 数据」点进去会报「未知数据类别」。
       const dataModules = [];
       (cats || FALLBACK_CATS).forEach(function (c) {
-        (c.modules || []).forEach(function (m) { dataModules.push(m); });
+        (c.modules || []).forEach(function (m) { if (m.kind) dataModules.push(m); });
       });
       const homeCats = NAV5.map(function (n) {
         return {
@@ -1674,9 +1720,15 @@ window.__ModuleLoader__.load({
         body = h(BotMaintView, null);
       }
 
-      return h('div', { style: S.wrap },
+      return h('div', { style: S.wrap, ref: rootRef },
         h('div', { style: S.header },
-          h('button', { style: S.backBtn, onClick: nav ? back : load }, nav ? ICON_BACK : ICON_REFRESH),
+          h('button', {
+            style: S.backBtn,
+            onClick: nav ? function () {
+              // 本地回退（保证「从哪里来回哪里去」），history 由 popstate 兜住物理返回键
+              back();
+            } : load,
+          }, nav ? ICON_BACK : ICON_REFRESH),
           h('div', { style: S.headerMain },
             h('div', { style: S.headerTitle }, crumbs[crumbs.length - 1]),
             h('div', { style: S.headerSub },
