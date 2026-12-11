@@ -1002,7 +1002,7 @@ window.__ModuleLoader__.load({
         h('div', { style: S.grid },
           cats.map(function (c) {
             return h('div', { key: c.id, style: S.gridCard, onClick: function () { props.onOpen(c); } },
-              h('div', { style: S.catIcon }, CAT_ICON[c.id] || '·'),
+              h('div', { style: S.catIcon }, c.icon || CAT_ICON[c.id] || '·'),
               h('div', null,
                 h('div', { style: S.catTitle }, c.label),
                 h('div', { style: S.catDesc }, c.desc),
@@ -1594,13 +1594,24 @@ window.__ModuleLoader__.load({
       const load = useCallback(function () {
         setLoading(true);
         setErr('');
-        Promise.all([api('/data/list'), api('/paths/list'), api('/modules'), api('/paths/info'), api('/modules/managed')])
+        // ★ 2026-12-11：逐项容错。以前一个端点失败就 setErr，
+        //   而渲染处是 `!err && body` ⇒ 整页空白（实测「好干净啊」）。
+        //   现在任一失败只影响对应区块，页面照常出来。
+        const soft = function (p) { return p.catch(function () { return null; }); };
+        Promise.all([
+          soft(api('/data/list')),
+          soft(api('/paths/list')),
+          soft(api('/modules')),
+          soft(api('/paths/info')),
+          soft(api('/modules/managed')),
+        ])
           .then(function (r) {
             setData(r[0]);
             setPaths(r[1]);
             setCats(r[2] && r[2].categories ? r[2].categories : null);
             setPathInfo(r[3] || null);
             setManaged(r[4] || null);
+            setErr('');
           })
           .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
           .then(function () { setLoading(false); });
@@ -1624,13 +1635,35 @@ window.__ModuleLoader__.load({
       if (navItem) crumbs.push(navItem.label);
       if (setId) crumbs.push(setLabel || setId);
 
+      // 首页用 CatHome（已验证可显示的渲染路径），数据全部收在「Bot 数据」这一个卡片下
+      const dataModules = [];
+      (cats || FALLBACK_CATS).forEach(function (c) {
+        (c.modules || []).forEach(function (m) { dataModules.push(m); });
+      });
+      const homeCats = NAV5.map(function (n) {
+        return {
+          id: n.id, label: n.label, desc: n.desc, icon: n.icon,
+          modules: n.id === 'data' ? dataModules : [],
+        };
+      });
+
       let body = null;
       if (!nav) {
-        body = h(NavHome, { nav: NAV5, onOpen: function (id) { setNav(id); setSetId(null); setSetLabel(''); } });
+        body = h(CatHome, {
+          cats: homeCats,
+          onOpen: function (c) { setNav(c.id); setSetId(null); setSetLabel(''); },
+          onJump: function (target) {
+            const map = { tasks: 'maint', plugins: 'modules', paths: 'config', overview: 'status' };
+            setNav(map[target] || 'status'); setSetId(null); setSetLabel('');
+          },
+        });
       } else if (nav === 'data') {
         body = setId
           ? h(ContentBrowser, { kind: setId, label: setLabel })
-          : h(BotDataView, { categories: catList, onOpen: function (kind, label) { setSetId(kind); setSetLabel(label); } });
+          : h(DataSetList, {
+              cat: homeCats.filter(function (c) { return c.id === 'data'; })[0],
+              onOpen: function (kind, label) { setSetId(kind); setSetLabel(label); },
+            });
       } else if (nav === 'modules') {
         body = h(BotModulesView, null);
       } else if (nav === 'config') {
@@ -1643,7 +1676,7 @@ window.__ModuleLoader__.load({
 
       return h('div', { style: S.wrap },
         h('div', { style: S.header },
-          h('button', { style: S.backBtn, onClick: cat ? back : load }, cat ? ICON_BACK : ICON_REFRESH),
+          h('button', { style: S.backBtn, onClick: nav ? back : load }, nav ? ICON_BACK : ICON_REFRESH),
           h('div', { style: S.headerMain },
             h('div', { style: S.headerTitle }, crumbs[crumbs.length - 1]),
             h('div', { style: S.headerSub },
@@ -1661,8 +1694,8 @@ window.__ModuleLoader__.load({
           ),
         ),
         loading && h(Loading, null),
-        err && h('div', { style: S.err }, '加载失败：' + err),
-        !loading && !err && h(Boundary, null, body),
+        err ? h('div', { style: S.err }, '部分数据加载失败：' + err) : null,
+        !loading && h(Boundary, null, body),
       );
     }
 
