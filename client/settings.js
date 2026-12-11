@@ -468,7 +468,7 @@ window.__ModuleLoader__.load({
             return h('div', { key: t.id, style: S.card },
               h('div', { style: S.row },
                 h('b', { style: { flex: 1, minWidth: 0 } }, t.label),
-                h('span', { style: t.enabled ? S.ok : S.hint }, t.enabled ? '启用' : '停用'),
+                h(StatusBadge, { on: t.enabled }),
                 t.running ? h('span', { style: S.ok }, '正在跑') : null,
               ),
               h('div', { style: S.listSub },
@@ -513,7 +513,7 @@ window.__ModuleLoader__.load({
                 },
                   h('div', { style: { flex: 1, minWidth: 0 } },
                     h('div', { style: S.listTitle }, '扩展包任务'),
-                    h('div', { style: S.listSub }, external.length + ' 个 · 由 qqbot 任务中心调度，只读'),
+                    h('div', { style: S.listSub }, external.length + ' 个 · 启用 ' + external.filter(function (x) { return x.enabled; }).length + ' · 由 qqbot 调度'),
                   ),
                   h('span', { style: Object.assign({}, S.hint, { paddingRight: 4 }) }, openGroups['扩展包任务'] === true ? '收起' : '展开'),
                 ),
@@ -522,6 +522,7 @@ window.__ModuleLoader__.load({
                       return h('div', { key: x.id, style: Object.assign({}, S.card, { padding: '10px 12px' }) },
                         h('div', { style: S.row },
                           h('b', { style: { flex: 1, minWidth: 0 } }, x.run || x.id),
+                          h(StatusBadge, { on: x.enabled }),
                           h('button', {
                             style: S.btn,
                             onClick: function () {
@@ -547,7 +548,7 @@ window.__ModuleLoader__.load({
               },
                 h('div', { style: { flex: 1, minWidth: 0 } },
                   h('div', { style: S.listTitle }, g[0]),
-                  h('div', { style: S.listSub }, g[1].length + ' 个任务'),
+                  h('div', { style: S.listSub }, g[1].length + ' 个 · 启用 ' + g[1].filter(function (t) { return t.enabled; }).length),
                 ),
                 h('span', { style: Object.assign({}, S.hint, { paddingRight: 4 }) }, open ? '收起' : '展开'),
               ),
@@ -650,6 +651,18 @@ window.__ModuleLoader__.load({
       points: '💰',
     };
     const CAT_ICON = { memory: '🧠', story: '📜', people: '👥', play: '🎮', system: '⚙️' };
+
+    /** 启用状态徽章（绿=已启用，灰=已停用）。 */
+    function StatusBadge(props) {
+      const on = props.on === true;
+      return h('span', {
+        style: {
+          fontSize: 11, padding: '2px 9px', borderRadius: 999, flexShrink: 0,
+          color: on ? GREEN : '#9a9a9a',
+          background: on ? 'rgba(80,200,120,0.14)' : 'rgba(255,255,255,0.07)',
+        },
+      }, on ? '已启用' : '已停用');
+    }
 
     function HomeStatus(props) {
       const [st, setSt] = useState(null);
