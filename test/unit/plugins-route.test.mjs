@@ -14,7 +14,7 @@ const home = makeTempDir('ui-plugins-');
 process.env.DSH_HOME = home;
 process.env.DSH_PROFILE = 'web';
 
-const { idOfPackage, isOutdated, listPlugins, pluginsRoutes } = await import('../../lib/routes/plugins.js');
+const { idOfPackage, isOutdated, listPlugins, pluginsRoutes, updatePlugin } = await import('../../lib/routes/plugins.js');
 
 const dir = join(home, 'profiles', 'web');
 mkdirSync(join(dir, 'node_modules', 'dsh-bnnbot'), { recursive: true });
@@ -51,6 +51,18 @@ await s.t('端点：200 + data', async () => {
   await routes['/bnnbot/plugins']({ method: 'GET', url: '/bnnbot/plugins' }, res);
   s.eq(res.code, 200, '200');
   s.ok(Array.isArray(res.json.data.items), '有 items');
+});
+
+await s.t('更新：白名单 / 本地安装 / 注入 runner', async () => {
+  const r1 = await updatePlugin('not-ours', { run: async () => ({ ok: true }) });
+  s.eq(r1.ok, false, '非白名单拒绝');
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'dsh-bnnbot': 'link:./x' } }), 'utf8');
+  const r2 = await updatePlugin('dsh-bnnbot', { run: async () => ({ ok: true }) });
+  s.eq(r2.ok, false, '本地 link 安装拒绝');
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'dsh-plugin-bilibili': '^0.2.1' } }), 'utf8');
+  const r3 = await updatePlugin('dsh-plugin-bilibili', { run: async () => ({ ok: true, output: 'added' }) });
+  s.eq(r3.ok, true, '注入 runner 成功');
+  s.eq(r3.restartRequired, true, '提示需要重启');
 });
 
 s.done();

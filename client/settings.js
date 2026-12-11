@@ -324,7 +324,10 @@ window.__ModuleLoader__.load({
     function Plugins() {
       const [info, setInfo] = useState(null);
       const [err, setErr] = useState('');
+      const [note, setNote] = useState('');
       const [busy, setBusy] = useState(false);
+      const [confirmPkg, setConfirmPkg] = useState('');
+      const [updating, setUpdating] = useState('');
 
       const load = useCallback(function (refresh) {
         setErr('');
@@ -337,6 +340,20 @@ window.__ModuleLoader__.load({
 
       useEffect(function () { load(false); }, [load]);
 
+      const update = function (pkg) {
+        setConfirmPkg('');
+        setUpdating(pkg);
+        setErr('');
+        setNote('');
+        apiPost('/plugins/update', { pkg: pkg, confirm: true })
+          .then(function () {
+            setNote('已更新 ' + pkg + '，重启 DSH 后生效');
+            return load(true);
+          })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); })
+          .then(function () { setUpdating(''); });
+      };
+
       const items = (info && info.items) || [];
       const installed = items.filter(function (x) { return x.installed; }).length;
       const outdated = items.filter(function (x) { return x.outdated; }).length;
@@ -344,27 +361,40 @@ window.__ModuleLoader__.load({
       return h('div', null,
         h('div', { style: S.card },
           h('div', { style: S.row },
-            h('b', null, '我们的插件'),
+            h('b', { style: { flex: 1, minWidth: 0 } }, '我们的插件'),
             h('button', { style: S.btn, onClick: function () { load(true); } }, busy ? '检测中…' : '检测更新'),
           ),
-          h('div', { style: S.hint }, '已装 ' + installed + ' / ' + items.length + (outdated ? '，' + outdated + ' 个可更新' : '')),
-          err ? h('div', { style: S.err }, err) : null,
-          busy ? h('div', { style: S.hint }, '查询中…') : null,
+          h('div', { style: S.listSub }, '已装 ' + installed + ' / ' + items.length + (outdated ? ' · ' + outdated + ' 个可更新' : ' · 全部最新')),
+          err ? h('div', { style: Object.assign({}, S.err, { marginTop: 8 }) }, err) : null,
+          note ? h('div', { style: Object.assign({}, S.ok, { marginTop: 8 }) }, note) : null,
         ),
         items.map(function (x) {
           const stateText = !x.installed ? '未安装' : (x.outdated ? '可更新' : '已安装');
           const stateStyle = !x.installed ? S.err : (x.outdated ? S.warn : S.ok);
+          const isBusy = updating === x.pkg;
           return h('div', { key: x.pkg, style: S.card },
             h('div', { style: S.row },
-              h('b', { style: S.ellipsis }, x.label),
+              h('b', { style: { flex: 1, minWidth: 0 } }, x.label),
               h('span', { style: stateStyle }, stateText),
             ),
             h('div', { style: S.mono }, x.pkg),
             h('div', { style: S.row },
               h('span', { style: S.hint }, '本地 ' + (x.version ? 'v' + x.version : '—')),
-              h('span', { style: S.hint }, '最新 ' + (x.latest ? 'v' + x.latest : '查询失败')),
+              h('span', { style: S.hint }, '最新 ' + (x.latest ? 'v' + x.latest : '未发布')),
             ),
-            h('div', { style: S.hint }, x.hint),
+            h('div', { style: S.listSub }, x.hint),
+            x.outdated
+              ? h('div', { style: Object.assign({}, S.row, { marginTop: 10, justifyContent: 'flex-start', gap: 8 }) },
+                  h('button', {
+                    style: S.btn,
+                    onClick: function () {
+                      if (confirmPkg === x.pkg) update(x.pkg);
+                      else setConfirmPkg(x.pkg);
+                    },
+                  }, isBusy ? '更新中…' : (confirmPkg === x.pkg ? '确认更新到 v' + x.latest : '更新')),
+                  confirmPkg === x.pkg ? h('span', { style: S.hint }, '会执行 pnpm add，完成后需重启 DSH') : null,
+                )
+              : null,
           );
         }),
         !items.length && !busy ? h('div', { style: S.hint }, '读取不到 profile（业务包未启用？）') : null,
@@ -578,14 +608,75 @@ window.__ModuleLoader__.load({
       ['selftest', '自测'],
     ];
 
+    const KIND_ICON = {
+      memory: '🧠', people: '👤', taste: '🎵', slang: '💬',
+      chronicle: '📜', diary: '📔', history: '🗂', life: '☀️', roam: '🌐',
+      members: '👥', relationsScores: '💞', relationsPairing: '🎲', birthday: '🎂', mood: '🌡',
+      points: '💰',
+    };
     const CAT_ICON = { memory: '🧠', story: '📜', people: '👥', play: '🎮', system: '⚙️' };
+
+    function HomeStatus(props) {
+      const [st, setSt] = useState(null);
+      const [err, setErr] = useState('');
+
+      const load = useCallback(function () {
+        setErr('');
+        Promise.all([api('/tasks'), api('/plugins'), api('/diagnose'), api('/data/list')])
+          .then(function (rs) { setSt({ tasks: rs[0], plugins: rs[1], diag: rs[2], data: rs[3] }); })
+          .catch(function (e) { setErr(String(e && e.message ? e.message : e)); });
+      }, []);
+
+      useEffect(function () { load(); }, [load]);
+
+      if (err) return h('div', { style: S.card }, h('div', { style: S.err }, '状态读取失败：' + err), h('button', { style: S.btn, onClick: load }, '重试'));
+      if (!st) return h('div', { style: Object.assign({}, S.card, { display: 'flex', gap: 8, alignItems: 'center' }) }, h('span', { style: S.hint }, '读取状态…'));
+
+      const tasks = (st.tasks && st.tasks.tasks) || [];
+      const started = st.tasks && st.tasks.started;
+      const plugins = (st.plugins && st.plugins.items) || [];
+      const installed = plugins.filter(function (x) { return x.installed; }).length;
+      const outdated = plugins.filter(function (x) { return x.outdated; }).length;
+      const diag = (st.diag && st.diag.items) || [];
+      const bad = diag.filter(function (x) { return !x.ok; });
+      const sections = (st.data && st.data.sections) || [];
+      const regTotal = (st.data && st.data.totalEntries) || 0;
+      const regMissing = sections.reduce(function (n, x) { return n + Math.max(0, (x.declared || 0) - (x.present || 0)); }, 0);
+
+      const cards = [
+        {
+          id: 'tasks', title: '任务', value: started ? '运行中' : '已停止',
+          sub: tasks.length + ' 个任务', good: started === true, sys: 'tasks',
+        },
+        {
+          id: 'plugins', title: '插件', value: installed + '/' + plugins.length,
+          sub: outdated ? (outdated + ' 个可更新') : '全部最新', good: outdated === 0, sys: 'plugins',
+        },
+        {
+          id: 'registry', title: '注册', value: regTotal + ' 条',
+          sub: regMissing ? (regMissing + ' 条未落盘') : '全部落盘', good: regMissing === 0, sys: 'paths',
+        },
+        {
+          id: 'health', title: '体检', value: bad.length ? (bad.length + ' 项异常') : '全部通过',
+          sub: diag.length + ' 项检查', good: bad.length === 0, sys: 'overview',
+        },
+      ];
+
+      return h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 } },
+        cards.map(function (c) {
+          return h('div', { key: c.id, style: Object.assign({}, S.card, { marginBottom: 0, cursor: 'pointer' }), onClick: function () { props.onJump(c.sys); } },
+            h('div', { style: Object.assign({}, S.hint, { marginBottom: 4 }) }, c.title),
+            h('div', { style: { fontSize: 16, fontWeight: 600, color: c.good ? GREEN : RED } }, c.value),
+            h('div', { style: S.listSub }, c.sub),
+          );
+        }),
+      );
+    }
 
     function CatHome(props) {
       return h('div', null,
-        h('div', { style: S.card },
-          h('b', null, 'Bnn 机器人'),
-          h('div', { style: S.hint }, '选一个分类，最多三步到具体内容。'),
-        ),
+        h(HomeStatus, { onJump: props.onJump }),
+        h('div', { style: Object.assign({}, S.hint, { margin: '2px 2px 10px' }) }, '内容入口'),
         h('div', { style: S.grid },
           CATS.map(function (c) {
             return h('div', { key: c.id, style: S.gridCard, onClick: function () { props.onOpen(c); } },
@@ -619,6 +710,7 @@ window.__ModuleLoader__.load({
         ),
         cat.sets.map(function (x) {
           return h('div', { key: x[0], style: S.listRow, onClick: function () { props.onOpen(x[0], x[1]); } },
+            h('div', { style: { fontSize: 20, width: 26, textAlign: 'center', flexShrink: 0 } }, KIND_ICON[x[0]] || '·'),
             h('div', { style: { flex: 1, minWidth: 0 } },
               h('div', { style: S.listTitle }, x[1]),
               h('div', { style: S.listSub }, x[0]),
@@ -732,7 +824,7 @@ window.__ModuleLoader__.load({
           return h('div', { key: e.key, style: S.listRow, onClick: function () { open(e.key); } },
             h('div', { style: { flex: 1, minWidth: 0 } },
               h('div', { style: S.listTitle }, prettyKey(e.key)),
-              h('div', { style: S.listSub }, Math.round(e.bytes / 1024) + ' KB · ' + new Date(e.updatedAt).toLocaleString()),
+              h('div', { style: S.listSub }, (String(e.key).split('.').pop() || '').toUpperCase() + ' · ' + Math.round(e.bytes / 1024) + ' KB · ' + new Date(e.updatedAt).toLocaleString()),
             ),
             h('div', { style: S.arrow }, ICON_RIGHT),
           );
@@ -1018,6 +1110,7 @@ window.__ModuleLoader__.load({
       let body = null;
       if (!cat) {
         body = h(CatHome, {
+          onJump: function (target) { setCat('system'); setSys(target); },
           onOpen: function (c) {
             setCat(c.id);
             setSys(null);
